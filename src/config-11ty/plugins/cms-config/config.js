@@ -682,7 +682,7 @@ export const stylesheetsCollection = {
   label: "Stylesheets",
   label_singular: "Stylesheet",
   path: "{{slug}}",
-  slug: "{{fields._slug}}",
+  slug: { editable: true },
   icon: "css",
   folder: `${CONTENT_DIR}/_styles`,
   extension: "css",
@@ -777,7 +777,7 @@ export const pageLayoutsCollection = {
   label: "Page Layouts",
   label_singular: "Page Layout",
   path: "{{slug}}",
-  slug: "{{fields._slug}}",
+  slug: { editable: true },
   icon: "edit_document",
   folder: `${CONTENT_DIR}/_layouts`,
   format: undefined,
@@ -876,7 +876,7 @@ export const partialsCollection = {
   name: "partials",
   label: "Partials",
   label_singular: "Partial",
-  slug: "{{fields._slug}}",
+  slug: { editable: true },
   icon: "extension",
   // identifier_field: "{{slug}}",
   // folder: `${CONTENT_DIR}/_partials`,
@@ -2776,7 +2776,7 @@ const colorsListField = {
   collapsed: true,
   allow_reorder: true,
   summary: "{{name}}: {{value}}",
-  hint: "Colors to be used across the website, in palettes or otherwise. ❗️Save the file for new colors to appear in the palette selection.",
+  hint: "Colors to be used across the website, in palettes or otherwise.",
   fields: [
     {
       name: "name",
@@ -3850,7 +3850,6 @@ export class CmsConfig {
         // Managed-track site resolution — host-independent (branch
         // deploys, previews). Feeds only the popup's site_id param.
         ...(POKO_SITE_ID && { site_domain: POKO_SITE_ID }),
-        automatic_deployments: false, // Deprecated but keeping it for a while until I'm sure everyone is upgraded
         skip_ci: true,
       },
       // TODO: configure data formating: https://github.com/sveltia/sveltia-cms?tab=readme-ov-file#controlling-data-output
@@ -3862,7 +3861,7 @@ export class CmsConfig {
           indent_size: 2,
         },
         yaml: {
-          quote: "none", // none or single or double
+          quote: "double", // none or single or double
           indent_size: 2,
         },
       },
@@ -3931,7 +3930,6 @@ export class CmsConfig {
               structure: "multiple_folders",
               locales,
               default_locale, // Defaults to the first locale in the list
-              save_all_locales: false, // DEPRECATED: Replaced entirely by initial_locales. default: true // Allows for disabling a localization
               initial_locales: "default", // default: "all" // Allows for setting the initial locales
             },
           }
