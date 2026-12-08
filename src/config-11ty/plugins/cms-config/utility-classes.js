@@ -459,41 +459,126 @@ export const utilityClassGroups = [
 ];
 
 /**
- * The "Utility Classes" object field: one field per group — a multi-select
- * built from `options`, or the group's own `field` definition (e.g. the
- * palette `relation`). Values are stored under `sectionWrapper.utilities` as
- * `{ <groupName>: [value, …] }` — flattened by `classListFromUtilities`.
+ * Options for the "Tag" selector — block-level elements that are meaningful
+ * standalone (no `details`/`summary`/`dialog`/`main`, no inline elements).
+ * `figcaption`, `li`, `dt`, `dd` are technically parent-dependent but kept
+ * for paired usage (`ul` layout + `li` items, `figure` + `figcaption`).
+ * Overridable per use via `commonAttributesField({ tagOptions })`.
  */
-export const utilitiesField = {
-  name: "utilities",
-  label: "Utility Classes",
-  hint: "Pick utility classes by group — merged into the element's class attribute. Use the Class Names field for anything not listed.",
+export const htmlTagOptions = [
+  { value: "div", label: "Simple box (div)" },
+  { value: "section", label: "Section (section)" },
+  { value: "article", label: "Article (article)" },
+  { value: "aside", label: "Aside (aside)" },
+  { value: "header", label: "Header (header)" },
+  { value: "footer", label: "Footer (footer)" },
+  { value: "nav", label: "Navigation (nav)" },
+  { value: "hgroup", label: "Heading Group (hgroup)" },
+  { value: "figure", label: "Figure (figure)" },
+  { value: "figcaption", label: "Figure Caption (figcaption)" },
+  { value: "blockquote", label: "Blockquote" },
+  { value: "p", label: "Paragraph (p)" },
+  { value: "ul", label: "Unordered List (ul)" },
+  { value: "ol", label: "Ordered List (ol)" },
+  { value: "menu", label: "Menu (menu)" },
+  { value: "li", label: "List Item (li)" },
+  { value: "dl", label: "Description List (dl)" },
+  { value: "dt", label: "Description Term (dt)" },
+  { value: "dd", label: "Description Detail (dd)" },
+  { value: "fieldset", label: "Fieldset" },
+  { value: "form", label: "Form" },
+  { value: "address", label: "Address" },
+  { value: "pre", label: "Preformatted (pre)" },
+];
+
+/**
+ * The unified element-attributes object field ("Styles & Attributes"): the
+ * utility-class pickers first, then a free-form Custom Class string, an
+ * optional Tag select and a Custom Attributes raw string.
+ *
+ * `withTag: false` drops the Tag field where a tag override cannot apply
+ * (markdown curly attrs, icon, image, embed). `tag` is never required and
+ * has no default — each partial ships its own fallback (`tag || "div"`…).
+ *
+ * Values are stored under `entities.utilities` (or flat under
+ * `sectionWrapper`) as `{ <groupName>: [value, …], class?, tag?,
+ * attributes? }` — class-list keys are flattened by
+ * `classListFromUtilities`.
+ */
+export const commonAttributesField = ({
+  name = "utilities",
+  label = "Styles & Attributes",
+  hint = "Pick utility classes by group — merged into the element's class attribute. Use the Custom Class field for anything not listed.",
+  required = false,
+  collapsed = true,
+  i18n = "duplicate",
+  withTag = true,
+  tagOptions = htmlTagOptions,
+} = {}) => ({
+  name,
+  label,
+  hint,
   widget: "object",
-  required: true,
-  collapsed: true,
-  i18n: "duplicate",
+  required,
+  collapsed,
+  i18n,
   // Shows each group's display values (option labels), space-joined — an
   // approximation of the emitted class list (palette names unprefixed).
   summary:
-    "{{palette}} {{variant}} {{spacing}} {{width}} {{typography}} {{borders}} {{misc}} {{general}}",
-  fields: utilityClassGroups
-    .filter((group) => group.field || group.options?.length)
-    .map((group) => ({
-      name: group.name,
-      label: group.label,
+    "{{palette}} {{variant}} {{spacing}} {{width}} {{typography}} {{borders}} {{misc}} {{general}} {{class}} {{tag}}",
+  fields: [
+    ...utilityClassGroups
+      .filter((group) => group.field || group.options?.length)
+      .map((group) => ({
+        name: group.name,
+        label: group.label,
+        required: false,
+        i18n: "duplicate",
+        ...(group.hint ? { hint: group.hint } : {}),
+        ...(group.field || {
+          widget: "select",
+          multiple: group.multiple ?? true,
+          options: group.options,
+        }),
+        // Groups below this many options render as checkboxes/radios rather
+        // than a searchable dropdown.
+        dropdown_threshold: 20,
+      })),
+    {
+      name: "class",
+      label: "Custom Class",
+      widget: "string",
+      hint: "Free-form class names merged with the picks above (e.g. 'my-class another-class')",
       required: false,
       i18n: "duplicate",
-      ...(group.hint ? { hint: group.hint } : {}),
-      ...(group.field || {
-        widget: "select",
-        multiple: group.multiple ?? true,
-        options: group.options,
-      }),
-      // Groups below this many options render as checkboxes/radios rather
-      // than a searchable dropdown.
-      dropdown_threshold: 20,
-    })),
-};
+    },
+    ...(withTag
+      ? [
+          {
+            name: "tag",
+            label: "Tag",
+            widget: "select",
+            options: tagOptions,
+            required: false,
+            i18n: "duplicate",
+            dropdown_threshold: 5,
+            hint: "HTML element to render. Empty keeps the element's default tag.",
+          },
+        ]
+      : []),
+    {
+      name: "attributes",
+      label: "Custom Attributes",
+      widget: "string",
+      hint: 'Any other attribute string (e.g. id="main", data-foo="bar")',
+      required: false,
+      i18n: "duplicate",
+    },
+  ],
+});
+
+// Back-compat export — the canonical `utilities` object field.
+export const utilitiesField = commonAttributesField();
 
 /**
  * Flatten a `utilities` object (`{ group: [value, …] }`, `{ group: "value" }`,
@@ -502,6 +587,12 @@ export const utilitiesField = {
  * value already carries it; unknown keys pass their values through
  * unchanged, so hand-authored YAML stays permissive.
  */
+// Keys inside the styles object that are NOT utility-class values: `tag`
+// and `attributes` are emitted elsewhere and must never become class
+// tokens. `class` is intentionally absent — its value IS class names and
+// passes through to merge.
+const NON_CLASS_KEYS = new Set(["tag", "attributes"]);
+
 export const classListFromUtilities = (
   utilities,
   groups = utilityClassGroups,
@@ -511,6 +602,7 @@ export const classListFromUtilities = (
     groups.map((g) => [g.name, g.classPrefix || ""]),
   );
   const tokens = Object.entries(utilities).flatMap(([key, value]) => {
+    if (NON_CLASS_KEYS.has(key)) return [];
     const prefix = prefixByGroup.get(key) ?? "";
     return (Array.isArray(value) ? value : [value])
       .filter((v) => typeof v === "string" && v.trim())

@@ -28,6 +28,8 @@ export default async function (data) {
           type: d?.layoutOptions?.type,
           gap: d?.layoutOptions?.gap,
           class: mergedClass(d),
+          tag: d?.utilities?.tag,
+          attributes: d?.utilities?.attributes,
         },
       });
     },

@@ -1,7 +1,7 @@
 // Reusable CMS field primitives shared by section types declared in
 // `sectionsField.types` (this folder's `index.js`).
 
-import { utilitiesField } from "./utility-classes.js";
+import { commonAttributesField } from "./utility-classes.js";
 //
 // IMPORTANT: These shapes are intentionally aligned with the inline editor
 // components in `src/content-static/admin/defaultEditorComponents.js` so that
@@ -28,21 +28,7 @@ export const sectionHeaderField = {
       required: false,
       i18n: true,
     },
-    utilitiesField,
-    {
-      name: "class",
-      label: "Header Classes",
-      widget: "string",
-      required: false,
-      i18n: true,
-    },
-    {
-      name: "attributes",
-      label: "Header Raw Attributes",
-      widget: "hidden",
-      required: false,
-      i18n: true,
-    },
+    commonAttributesField(),
   ],
 };
 
@@ -61,51 +47,18 @@ export const sectionFooterField = {
       required: false,
       i18n: true,
     },
-    utilitiesField,
-    {
-      name: "class",
-      label: "Footer Classes",
-      widget: "string",
-      required: false,
-      i18n: true,
-    },
-    {
-      name: "attributes",
-      label: "Footer Raw Attributes",
-      widget: "hidden",
-      required: false,
-      i18n: true,
-    },
+    commonAttributesField(),
   ],
 };
 
-export const sectionWrapperField = {
+export const sectionWrapperField = commonAttributesField({
   name: "sectionWrapper",
-  label: "Section Wrapper Options",
-  hint: "Class names and raw attributes applied to the outer section element",
-  widget: "object",
+  label: "Section — Styles & Attributes",
+  hint: "Applied to the outer section element (vs. inner layout elements)",
   required: false,
   collapsed: true,
   i18n: true,
-  fields: [
-    utilitiesField,
-    {
-      name: "class",
-      label: "Section Class Names",
-      widget: "string",
-      required: false,
-      i18n: "duplicate",
-      hint: "Free-form class names merged with the Utility Classes picked above (e.g. 'my-class another-class')",
-    },
-    {
-      name: "attributes",
-      label: "Section Raw Attributes",
-      widget: "string",
-      required: false,
-      i18n: "duplicate",
-    },
-  ],
-};
+});
 
 // ---- Layout-option "types" (tagged union variants under `layoutOptions`) --
 
@@ -269,19 +222,7 @@ export const gridItemFields = [
     widget: "richtext",
     required: false,
   },
-  utilitiesField,
-  {
-    name: "class",
-    label: "Grid Item Classes",
-    widget: "string",
-    required: false,
-  },
-  {
-    name: "attributes",
-    label: "Grid Item Raw Attributes",
-    widget: "hidden",
-    required: false,
-  },
+  commonAttributesField(),
 ];
 
 export const reelItemFields = [
@@ -291,19 +232,7 @@ export const reelItemFields = [
     widget: "richtext",
     required: false,
   },
-  utilitiesField,
-  {
-    name: "class",
-    label: "Reel Item Classes",
-    widget: "string",
-    required: false,
-  },
-  {
-    name: "attributes",
-    label: "Reel Item Raw Attributes",
-    widget: "hidden",
-    required: false,
-  },
+  commonAttributesField(),
 ];
 
 export const flowItemFields = [
@@ -313,19 +242,7 @@ export const flowItemFields = [
     widget: "richtext",
     required: false,
   },
-  utilitiesField,
-  {
-    name: "class",
-    label: "Flow Item Classes",
-    widget: "string",
-    required: false,
-  },
-  {
-    name: "attributes",
-    label: "Flow Item Raw Attributes",
-    widget: "hidden",
-    required: false,
-  },
+  commonAttributesField(),
 ];
 
 // ---- Collection-section building blocks ----------------------------------
@@ -558,19 +475,7 @@ export const twoColumnsItemFields = (side) => [
     widget: "richtext",
     required: false,
   },
-  utilitiesField,
-  {
-    name: "class",
-    label: `Column ${side} Classes`,
-    widget: "string",
-    required: false,
-  },
-  {
-    name: "attributes",
-    label: `Column ${side} Raw Attributes`,
-    widget: "hidden",
-    required: false,
-  },
+  commonAttributesField(),
 ];
 
 // ---- sectionBuilder area variants ----------------------------------------
@@ -587,14 +492,7 @@ export const areaRawAreaFields = [
   // matching partial (`_areaRaw`) just wraps the value as-is, so consistency
   // with inline mode is the author's responsibility.
   { name: "content", label: "Content", widget: "richtext" },
-  utilitiesField,
-  { name: "class", label: "Area Classes", widget: "string", required: false },
-  {
-    name: "attributes",
-    label: "Area Raw Attributes",
-    widget: "hidden",
-    required: false,
-  },
+  commonAttributesField(),
 ];
 
 export const twoColumnsAreaFields = [
@@ -616,8 +514,7 @@ export const twoColumnsAreaFields = [
     summary: "{{content | truncate(50)}}",
     fields: twoColumnsItemFields("Right"),
   },
-  utilitiesField,
-  { name: "class", label: "Area Classes", widget: "string", required: false },
+  commonAttributesField(),
   {
     name: "layoutOptions",
     label: "Layout Options",
@@ -627,12 +524,6 @@ export const twoColumnsAreaFields = [
     collapsed: true,
     i18n: true,
     types: [layoutTypeSwitcher, layoutTypeFixedFluid, layoutTypeNone],
-  },
-  {
-    name: "attributes",
-    label: "Area Raw Attributes",
-    widget: "hidden",
-    required: false,
   },
 ];
 
@@ -648,8 +539,7 @@ export const gridAreaFields = [
     summary: "{{content | truncate(50)}}",
     fields: gridItemFields,
   },
-  utilitiesField,
-  { name: "class", label: "Area Classes", widget: "string", required: false },
+  commonAttributesField(),
   {
     name: "layoutOptions",
     label: "Layout Options",
@@ -666,12 +556,6 @@ export const gridAreaFields = [
       layoutTypeNone,
     ],
   },
-  {
-    name: "attributes",
-    label: "Area Raw Attributes",
-    widget: "hidden",
-    required: false,
-  },
 ];
 
 export const flowAreaFields = [
@@ -686,8 +570,7 @@ export const flowAreaFields = [
     default: [{ content: "" }, { content: "" }],
     fields: flowItemFields,
   },
-  utilitiesField,
-  { name: "class", label: "Area Classes", widget: "string", required: false },
+  commonAttributesField(),
   {
     name: "layoutOptions",
     label: "Layout Options",
@@ -697,12 +580,6 @@ export const flowAreaFields = [
     collapsed: true,
     i18n: true,
     types: [layoutTypeFlow, layoutTypeNone],
-  },
-  {
-    name: "attributes",
-    label: "Area Raw Attributes",
-    widget: "hidden",
-    required: false,
   },
 ];
 
@@ -718,8 +595,7 @@ export const reelAreaFields = [
     default: [{ content: "" }, { content: "" }],
     fields: reelItemFields,
   },
-  utilitiesField,
-  { name: "class", label: "Area Classes", widget: "string", required: false },
+  commonAttributesField(),
   {
     name: "layoutOptions",
     label: "Layout Options",
@@ -730,12 +606,6 @@ export const reelAreaFields = [
     i18n: true,
     types: [layoutTypeReel, layoutTypeNone],
   },
-  {
-    name: "attributes",
-    label: "Area Raw Attributes",
-    widget: "hidden",
-    required: false,
-  },
 ];
 
 /**
@@ -745,8 +615,7 @@ export const reelAreaFields = [
 export const collectionAreaFields = (extraOptions = []) => [
   collectionSelectField(extraOptions),
   sortAndFilterOptionsField,
-  utilitiesField,
-  { name: "class", label: "Area Classes", widget: "string", required: false },
+  commonAttributesField(),
   {
     name: "layoutOptions",
     label: "Layout Options",
@@ -764,12 +633,6 @@ export const collectionAreaFields = (extraOptions = []) => [
     ],
   },
   itemPartialField,
-  {
-    name: "attributes",
-    label: "Area Raw Attributes",
-    widget: "hidden",
-    required: false,
-  },
 ];
 
 /**

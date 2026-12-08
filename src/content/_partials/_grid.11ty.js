@@ -1,3 +1,5 @@
+import { extraAttrsString } from "../../config-11ty/plugins/partialShortcodes/render-structured-section.js";
+
 export default function ({
   content,
   type,
@@ -8,6 +10,9 @@ export default function ({
   widthColumnMax,
   class: className,
   tag,
+  attributes,
+  __cascade,
+  ...attrs
 }) {
   const gridItemRegex = /class=["'][^"']*\bitem-grid\b[^"']*["']/g;
   const childrenNb = (content?.match(gridItemRegex) || []).length;
@@ -33,7 +38,7 @@ export default function ({
     .join(" ");
   styleStr = styleStr ? `style="${styleStr}"` : "";
 
-  return `<${tag || "div"} class="layout area main list-grid ${type || layoutClass} ${className || ""}" ${styleStr}>
+  return `<${tag || "div"} class="layout area main list-grid ${type || layoutClass} ${className || ""}" ${styleStr}${extraAttrsString(attrs, attributes)}>
 ${content}
 </${tag || "div"}>`;
 }

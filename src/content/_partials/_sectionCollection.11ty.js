@@ -61,6 +61,8 @@ export default async function (data) {
     height: data?.layoutOptions?.height,
     noBar: data?.layoutOptions?.noBar,
     class: mergedClass(data),
+    tag: data?.utilities?.tag,
+    attributes: data?.utilities?.attributes,
     itemPartial: data?.itemPartial,
   });
 

@@ -1,0 +1,111 @@
+/**
+ * Round-trip tests for the unified "Styles & Attributes" object field:
+ * parsing njk shortcode attrs into the `utilities` styles object
+ * (`{ <group>, class?, tag?, attributes? }`) and serializing it back to
+ * top-level tag kwargs.
+ *
+ * `defaultEditorComponents.js` imports the generated `./env.js` — the test
+ * stubs it with the real serialized shapes before importing the module.
+ */
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { writeFileSync, rmSync, existsSync } from "node:fs";
+import {
+  utilityClassGroups,
+  utilitiesField,
+  htmlTagOptions,
+} from "./utility-classes.js";
+
+const envPath = new URL("./env.js", import.meta.url);
+const stub = `export const env = { CONTENT_DIR: "" };
+export const activeCollections = [];
+export const editorComponents = [];
+export const iconLists = {};
+export const utilityClassGroups = ${JSON.stringify(utilityClassGroups)};
+export const utilitiesField = ${JSON.stringify(utilitiesField)};
+export const htmlTagOptions = ${JSON.stringify(htmlTagOptions)};
+`;
+
+let mod;
+before(async () => {
+  assert.equal(
+    existsSync(envPath),
+    false,
+    "env.js must not exist in src — it is generated into dist/admin",
+  );
+  writeFileSync(envPath, stub);
+  mod = await import("./defaultEditorComponents.js");
+});
+after(() => rmSync(envPath, { force: true }));
+
+const SECTION_GRID = `{% sectionGrid tag="main", class="squash extra", data-foo="bar" %}
+{% sectionHeader tag="hgroup", class="text-center" %}
+**Title**
+{% endsectionHeader %}
+{% grid tag="ul", type="switcher", class="flow", data-x="1" %}
+{% gridItem tag="li", class="item-x" %}
+One
+{% endgridItem %}
+{% endgrid %}
+{% sectionFooter %}
+*Foot*
+{% endsectionFooter %}
+{% endsectionGrid %}`;
+
+const firstMatch = (block, pattern) =>
+  [...block.matchAll(pattern)][0] ?? null;
+
+test("fromBlock: attrs parse into nested utilities styles objects", () => {
+  const m = firstMatch(SECTION_GRID, mod.sectionGrid.pattern);
+  const data = mod.sectionGrid.fromBlock(m);
+
+  // Outer section — flat styles object on `sectionWrapper`
+  assert.equal(data.sectionWrapper.tag, "main");
+  assert.equal(data.sectionWrapper.class, "extra");
+  assert.deepEqual(data.sectionWrapper.spacing, ["squash"]);
+  assert.equal(data.sectionWrapper.attributes, 'data-foo="bar"');
+
+  // Inner layout element — `data.utilities`
+  assert.equal(data.utilities.tag, "ul");
+  assert.equal(data.utilities.class, "flow");
+  assert.equal(data.utilities.attributes, 'data-x="1"');
+  assert.equal(data.layoutOptions.type, "switcher");
+
+  // Items / header
+  assert.equal(data.items[0].utilities.tag, "li");
+  assert.equal(data.items[0].utilities.class, "item-x");
+  assert.deepEqual(data.header.utilities.typography, ["text-center"]);
+  assert.equal(data.header.utilities.tag, "hgroup");
+  assert.equal(data.footer.utilities, undefined);
+});
+
+test("toBlock: styles objects serialize back to top-level kwargs", () => {
+  const m = firstMatch(SECTION_GRID, mod.sectionGrid.pattern);
+  const data = mod.sectionGrid.fromBlock(m);
+  const out = mod.sectionGrid.toBlock(data);
+
+  assert.match(out, /\{% sectionGrid tag="main", class="squash extra", data-foo="bar" %\}/);
+  assert.match(out, /\{% sectionHeader tag="hgroup", class="text-center" %\}/);
+  assert.match(out, /\{% grid tag="ul", type="switcher", class="flow", data-x="1" %\}/);
+  assert.match(out, /\{% gridItem tag="li", class="item-x" %\}/);
+});
+
+test("wrapper: tag folds into wrapperOptions and serializes first", () => {
+  const block = `{% wrapper tag="section", class="palette--pop box" %}
+Content
+{% endwrapper %}`;
+  const m = block.match(mod.wrapper.pattern);
+  const data = mod.wrapper.fromBlock(m);
+
+  assert.equal(data.wrapperOptions.tag, "section");
+  assert.deepEqual(data.wrapperOptions.variant, ["palette--pop"]);
+  assert.equal(data.wrapperOptions.class, "box");
+
+  const out = mod.wrapper.toBlock(data);
+  assert.match(out, /\{% wrapper tag="section", class="palette--pop box" %\}/);
+});
+
+test("empty styles objects emit nothing", () => {
+  const out = mod.wrapper.toBlock({ content: "x" });
+  assert.match(out, /\{% wrapper tag="div" %\}/);
+});

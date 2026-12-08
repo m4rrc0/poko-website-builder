@@ -12,7 +12,10 @@
 //     })
 //     .join(", ");
 
-import { COLLECTION_EMPTY_MARKER } from "../../config-11ty/plugins/partialShortcodes/render-structured-section.js";
+import {
+  COLLECTION_EMPTY_MARKER,
+  extraAttrsString,
+} from "../../config-11ty/plugins/partialShortcodes/render-structured-section.js";
 
 export default async function (data) {
   const {
@@ -37,16 +40,19 @@ export default async function (data) {
     noBar,
     class: className,
     tag,
+    attributes,
     itemPartial,
     wrapperPartial,
     content: itemMarkup,
+    __cascade,
+    ...attrs
   } = data;
 
   // Data cascade for the nested renders below. `this.ctx` is undefined inside
   // an 11ty.js partial, so the cascade travels through the reserved
   // `__cascade` prop injected by `renderPartial`. Without it, shortcodes like
   // `link` lose `collections` / `globalSettings` and throw.
-  const cascade = data?.__cascade ?? {};
+  const cascade = __cascade ?? {};
 
   const filterCollection = this.filterCollection;
   const sortCollection = this.sortCollection;
@@ -179,11 +185,21 @@ ${fallback}
   // TODO: Improve. This seems fragile!
   //  Should we use partialSc instead of partialWrapperSc to process with JS?
 
-  return wrapperPartial
-    ? `{% partialWrapper "${wrapperPartial}", class="${wrapperClasses}", style="${styleStr}" %}
+  const attrStr = extraAttrsString(attrs, attributes);
+  if (wrapperPartial) {
+    const kwargStr = [
+      `class="${wrapperClasses}"`,
+      `style="${styleStr}"`,
+      ...Object.entries({ tag, ...attrs })
+        .filter(([_, value]) => value != null && value !== false && value !== "")
+        .map(([key, value]) => (value === true ? key : `${key}="${value}"`)),
+      ...(attributes ? [attributes] : []),
+    ].join(", ");
+    return `{% partialWrapper "${wrapperPartial}", ${kwargStr} %}
 ${itemsStr}
-{% endpartialWrapper %}`
-    : `<${tag || "div"} class="${wrapperClasses}" style="${styleStr}">
+{% endpartialWrapper %}`;
+  }
+  return `<${tag || "div"} class="${wrapperClasses}" style="${styleStr}"${attrStr}>
 ${itemsStr}
 </${tag || "div"}>`;
 }

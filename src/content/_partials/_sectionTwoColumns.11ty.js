@@ -36,6 +36,8 @@ export default async function (data) {
           widthFixed: d?.layoutOptions?.widthFixed,
           widthFluidMin: d?.layoutOptions?.widthFluidMin,
           class: mergedClass(d),
+          tag: d?.utilities?.tag,
+          attributes: d?.utilities?.attributes,
         },
       });
     },

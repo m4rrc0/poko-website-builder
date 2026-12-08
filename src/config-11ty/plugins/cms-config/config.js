@@ -51,7 +51,7 @@ import {
   itemPartialField,
   buildAreasField,
 } from "./section-primitives.js";
-import { utilitiesField } from "./utility-classes.js";
+import { commonAttributesField } from "./utility-classes.js";
 import { shortList as langCodesList } from "../../../utils/langCodesList.js";
 import { RENDERABLE_STATUS } from "../../../utils/languages.js";
 import { log } from "../../../utils/log/logger.js";
@@ -1187,14 +1187,9 @@ export function buildSectionsField(activeCollections) {
               layoutTypeNone,
             ],
           },
-          utilitiesField,
-          {
-            name: "class",
-            label: "Layout Class Names",
-            widget: "string",
-            hint: "Class names added to the inner layout element ({% grid %}). For classes on the outer section element, use the Section Wrapper below.",
-            required: false,
-          },
+          commonAttributesField({
+            hint: "Applied to the inner layout element ({% grid %}). For the outer section element, use the Section — Styles & Attributes field below.",
+          }),
           sectionFooterField,
           sectionWrapperField,
         ],
@@ -1223,14 +1218,9 @@ export function buildSectionsField(activeCollections) {
             i18n: true,
             types: [layoutTypeFlowGap, layoutTypeNone],
           },
-          utilitiesField,
-          {
-            name: "class",
-            label: "Layout Class Names",
-            widget: "string",
-            hint: "Class names added to the inner layout element ({% flow %}). For classes on the outer section element, use the Section Wrapper below.",
-            required: false,
-          },
+          commonAttributesField({
+            hint: "Applied to the inner layout element ({% flow %}). For the outer section element, use the Section — Styles & Attributes field below.",
+          }),
           sectionFooterField,
           sectionWrapperField,
         ],
@@ -1268,14 +1258,9 @@ export function buildSectionsField(activeCollections) {
             i18n: true,
             types: [layoutTypeSwitcher, layoutTypeFixedFluid, layoutTypeNone],
           },
-          utilitiesField,
-          {
-            name: "class",
-            label: "Layout Class Names",
-            widget: "string",
-            hint: "Class names added to the inner layout element ({% twoColumns %}). For classes on the outer section element, use the Section Wrapper below.",
-            required: false,
-          },
+          commonAttributesField({
+            hint: "Applied to the inner layout element ({% twoColumns %}). For the outer section element, use the Section — Styles & Attributes field below.",
+          }),
           sectionFooterField,
           sectionWrapperField,
         ],
@@ -1304,14 +1289,9 @@ export function buildSectionsField(activeCollections) {
             i18n: true,
             types: [layoutTypeReel, layoutTypeNone],
           },
-          utilitiesField,
-          {
-            name: "class",
-            label: "Layout Class Names",
-            widget: "string",
-            hint: "Class names added to the inner layout element ({% reel %}). For classes on the outer section element, use the Section Wrapper below.",
-            required: false,
-          },
+          commonAttributesField({
+            hint: "Applied to the inner layout element ({% reel %}). For the outer section element, use the Section — Styles & Attributes field below.",
+          }),
           sectionFooterField,
           sectionWrapperField,
         ],
@@ -1341,14 +1321,9 @@ export function buildSectionsField(activeCollections) {
               layoutTypeNone,
             ],
           },
-          utilitiesField,
-          {
-            name: "class",
-            label: "Layout Class Names",
-            widget: "string",
-            hint: "Class names added to the inner layout element ({% collection %}). For classes on the outer section element, use the Section Wrapper below.",
-            required: false,
-          },
+          commonAttributesField({
+            hint: "Applied to the inner layout element ({% collection %}). For the outer section element, use the Section — Styles & Attributes field below.",
+          }),
           itemPartialField,
           sectionFooterField,
           sectionWrapperField,
@@ -3901,6 +3876,13 @@ export class CmsConfig {
         // stock_assets: { providers: [] },
         default: {
           config: {
+            metadata: true,
+            tags: {
+              collection: "dataFiles",
+              file: "translatedData",
+              value_field: "tagsList.*.slug",
+              display_fields: ["tagsList.*.label"],
+            },
             slugify_filename: true, // default: false
             max_file_size: 25000000, // 25MB is max on CF pages. 100MB is the max on Github // TODO: What if people need larger files? Need to find a place to offload large files.
             transformations: {

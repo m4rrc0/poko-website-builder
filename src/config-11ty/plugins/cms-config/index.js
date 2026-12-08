@@ -28,7 +28,11 @@ import {
   getActiveEditorComponents,
   stylesConfigCollection,
 } from "./config.js";
-import { utilityClassGroups } from "./utility-classes.js";
+import {
+  utilityClassGroups,
+  utilitiesField,
+  htmlTagOptions,
+} from "./utility-classes.js";
 import { importSpec } from "./utils/import-spec.js";
 import { enginePath, dependencyEnginePath, toPosix } from "../../../utils/paths.js";
 import { buildJs } from "../../../utils/runtime.js";
@@ -373,6 +377,10 @@ export default async function (eleventyConfig, pluginOptions) {
   export const previewOnlyCollections = ${JSON.stringify(previewOnlyCollections)};
   export const stylesConfigFiles = ${JSON.stringify(stylesConfigFiles)};
   export const utilityClassGroups = ${JSON.stringify(utilityClassGroups)};
+  // The canonical "Styles & Attributes" object field — shipped so the browser
+  // editor components derive their variants from it instead of mirroring it.
+  export const utilitiesField = ${JSON.stringify(utilitiesField)};
+  export const htmlTagOptions = ${JSON.stringify(htmlTagOptions)};
   `;
     },
     {

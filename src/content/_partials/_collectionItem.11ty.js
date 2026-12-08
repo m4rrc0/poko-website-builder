@@ -9,7 +9,8 @@ export default async function (data) {
 
   // const pagePreviewSc = this.pagePreview
   // const articlePreviewSc = this.articlePreview
-  return `<${data.tag || "article"} class="cell item-collection breakout-clickable">
+  const attrStr = data.attributes ? ` ${data.attributes}` : "";
+  return `<${data.tag || "article"} class="cell item-collection breakout-clickable"${attrStr}>
 ${output}
 </${data.tag || "article"}>`;
 }

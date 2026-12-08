@@ -31,6 +31,8 @@ export default async function (data) {
           height: d?.layoutOptions?.height,
           noBar: d?.layoutOptions?.noBar,
           class: mergedClass(d),
+          tag: d?.utilities?.tag,
+          attributes: d?.utilities?.attributes,
         },
       });
     },

@@ -5,6 +5,7 @@ import {
   // activeCollectionNames,
   iconLists,
   utilityClassGroups,
+  utilitiesField,
 } from "./env.js";
 // import {
 //   asyncPreview,
@@ -46,24 +47,32 @@ const njkAttrsStringFromSectionAreaData = (areaData) => {
   // `type` is a CMS-side discriminator for the sectionBuilder areas list
   // (e.g. "areaRaw", "area"). It must NOT be serialized onto the tag.
   // `tagName` is an internal helper produced when parsing existing markup
-  // and must also not be serialized. `utilities` is the picker object — its
-  // class tokens are merged into `class` before serializing.
+  // and must also not be serialized. `utilities` is the unified styles
+  // object — its class tokens merge into `class`, its `tag`/`attributes`
+  // emit as a kwarg / raw attr string. Top-level `class`/`tag`/`attributes`
+  // are still read for legacy data.
   const {
     content,
-    attributes,
+    attributes: legacyAttributes,
     type: _type,
     tagName: _tagName,
     utilities,
+    tag: legacyTag,
+    class: legacyClass,
     ...isolatedAttrs
   } = areaData || {};
-  const utilClasses = classListFromUtilities(utilities);
-  if (utilClasses) {
-    isolatedAttrs.class = [isolatedAttrs.class, utilClasses]
-      .filter(Boolean)
-      .join(" ");
-  }
-  const constructedAttrs = njkAttrsStringFromObj(isolatedAttrs);
-  const attrs = [constructedAttrs, attributes || ""].filter(Boolean).join(", ");
+  const mergedClass = [legacyClass, classListFromUtilities(utilities)]
+    .filter(Boolean)
+    .join(" ");
+  const tag = legacyTag ?? utilities?.tag;
+  const constructedAttrs = njkAttrsStringFromObj({
+    ...(tag ? { tag } : {}),
+    ...isolatedAttrs,
+    ...(mergedClass ? { class: mergedClass } : {}),
+  });
+  const attrs = [constructedAttrs, legacyAttributes, utilities?.attributes]
+    .filter(Boolean)
+    .join(", ");
 
   return attrs;
 };
@@ -393,12 +402,9 @@ const extractAllWithNunjucksTag = (contentString, tagName) => {
 const extractSectionAreaData = (contentString, tagName) => {
   const { attributes, content } =
     extractWithNunjucksTag(contentString || "", tagName) || {};
-  const { extracted, remaining } = extractAttributes(attributes || "", [
-    "class",
-  ]);
+  const utilities = stylesFromAttrString(attributes);
   return {
-    ...splitClassTokens(extracted?.class),
-    attributes: remaining,
+    ...(utilities ? { utilities } : {}),
     content,
   };
 };
@@ -406,12 +412,9 @@ const extractSectionAreaData = (contentString, tagName) => {
 const extractAllSectionAreaData = (contentString, tagName) => {
   let items = extractAllWithNunjucksTag(contentString || "", tagName);
   items = items.map(({ attributes, content }) => {
-    const { extracted, remaining } = extractAttributes(attributes || "", [
-      "class",
-    ]);
+    const utilities = stylesFromAttrString(attributes);
     return {
-      ...splitClassTokens(extracted?.class),
-      attributes: remaining,
+      ...(utilities ? { utilities } : {}),
       content,
     };
   });
@@ -445,18 +448,26 @@ const extractAllSectionAreaDataMultipleTags = (contentString, tagNames) => {
   allMatches.sort((a, b) => a.index - b.index);
 
   // Process attributes for each match.
-  // NOTE: only `class` is promoted to top-level here. `type` MUST be left in
-  // the remaining attributes string so that `parseLayoutAttrs` (called later
-  // by parseTwoColumnsBody/parseGridBody/parseFlowBody/parseReelBody/
-  // parseCollectionBody) can capture it as the `layoutOptions.type`
-  // discriminator (e.g. "switcher", "fixedFluid", "grid-fluid", ...).
+  // NOTE: only `class`/`tag` are promoted into the `utilities` styles object
+  // here. `type` MUST be left in the remaining attributes string so that
+  // `parseLayoutAttrs` (called later by parseTwoColumnsBody/parseGridBody/
+  // parseFlowBody/parseReelBody/parseCollectionBody) can capture it as the
+  // `layoutOptions.type` discriminator (e.g. "switcher", "fixedFluid",
+  // "grid-fluid", ...).
   const items = allMatches.map(({ tagName, attributes, content }) => {
     const { extracted, remaining } = extractAttributes(attributes || "", [
       "class",
+      "tag",
     ]);
+    const { class: freeClass, utilities } = splitClassTokens(extracted?.class);
+    const styles = {
+      ...(utilities || {}),
+      ...(freeClass ? { class: freeClass } : {}),
+      ...(extracted?.tag ? { tag: extracted.tag } : {}),
+    };
     return {
       tagName,
-      ...splitClassTokens(extracted?.class),
+      ...(Object.keys(styles).length ? { utilities: styles } : {}),
       attributes: remaining,
       content,
     };
@@ -513,21 +524,29 @@ ${footer.content}
 const parseLayoutAttrs = (attrsString, layoutKeys) => {
   const { extracted, remaining } = extractAttributes(attrsString || "", [
     "class",
+    "tag",
     ...layoutKeys,
   ]);
-  const { class: className, ...layoutOptions } = extracted;
+  const { class: className, tag, ...layoutOptions } = extracted;
   const { class: freeClass, utilities } = splitClassTokens(className);
+  const styles = {
+    ...(utilities || {}),
+    ...(freeClass ? { class: freeClass } : {}),
+    ...(tag ? { tag } : {}),
+    ...(remaining ? { attributes: remaining } : {}),
+  };
   return {
-    class: freeClass || undefined,
-    ...(utilities ? { utilities } : {}),
+    ...(Object.keys(styles).length ? { utilities: styles } : {}),
     layoutOptions,
-    attributes: remaining || undefined,
   };
 };
 
 /**
- * Build a layout tag's attribute string from { class, layoutOptions, attributes }.
- * Produces `layoutKey1="v1", layoutKey2="v2", class="...", <raw attributes>`.
+ * Build a layout tag's attribute string from { class, utilities, layoutOptions,
+ * attributes }. Produces `tag="x", layoutKey="v", class="...", <raw attrs>`.
+ * Top-level `class`/`attributes` are still read for legacy data — the
+ * `utilities` styles object is canonical (`utilities.class` merges into the
+ * class list; `utilities.tag`/`utilities.attributes` emit kwarg/raw attrs).
  */
 const buildLayoutAttrsString = ({
   class: className,
@@ -537,13 +556,14 @@ const buildLayoutAttrsString = ({
 }) =>
   [
     njkAttrsStringFromObj({
+      ...(utilities?.tag ? { tag: utilities.tag } : {}),
       ...(layoutOptions || {}),
       class:
         [className, classListFromUtilities(utilities)]
           .filter(Boolean)
           .join(" ") || undefined,
     }),
-    attributes || "",
+    [utilities?.attributes, attributes].filter(Boolean).join(", "),
   ]
     .filter(Boolean)
     .join(", ");
@@ -578,12 +598,10 @@ const COLLECTION_LAYOUT_KEYS = [
  */
 const parseTwoColumnsBody = (block) => {
   if (!block) return undefined;
-  const {
-    class: className,
-    utilities,
-    layoutOptions,
-    attributes,
-  } = parseLayoutAttrs(block.attributes, TWO_COLUMNS_LAYOUT_KEYS);
+  const { utilities, layoutOptions } = parseLayoutAttrs(
+    block.attributes,
+    TWO_COLUMNS_LAYOUT_KEYS,
+  );
 
   const items = extractAllSectionAreaData(
     block.content || "",
@@ -591,10 +609,8 @@ const parseTwoColumnsBody = (block) => {
   );
 
   return {
-    class: className,
     utilities,
     layoutOptions,
-    attributes,
     itemLeft: items[0]?.content ? items[0] : undefined,
     itemRight: items[1]?.content ? items[1] : undefined,
   };
@@ -647,20 +663,16 @@ ${rightContent}
  */
 const parseGridBody = (block) => {
   if (!block) return undefined;
-  const {
-    class: className,
-    utilities,
-    layoutOptions,
-    attributes,
-  } = parseLayoutAttrs(block.attributes, GRID_LAYOUT_KEYS);
+  const { utilities, layoutOptions } = parseLayoutAttrs(
+    block.attributes,
+    GRID_LAYOUT_KEYS,
+  );
 
   const items = extractAllSectionAreaData(block.content || "", "gridItem");
 
   return {
-    class: className,
     utilities,
     layoutOptions,
-    attributes,
     items,
   };
 };
@@ -752,15 +764,12 @@ const parseCollectionBody = ({ attributes, content }) => {
       "itemPartial",
     ]);
 
-  // Then parse layout attrs from what remains. `remaining` here holds any
-  // unknown leftover attributes (e.g. `tag="ul"`) that we round-trip via the
-  // hidden `attributes` field.
-  const {
-    class: className,
-    utilities,
-    layoutOptions,
-    attributes: remainingAttributes,
-  } = parseLayoutAttrs(afterCollectionSpecific, COLLECTION_LAYOUT_KEYS);
+  // Then parse layout attrs from what remains — leftover raw attributes land
+  // in `utilities.attributes`, `tag` in `utilities.tag`.
+  const { utilities, layoutOptions } = parseLayoutAttrs(
+    afterCollectionSpecific,
+    COLLECTION_LAYOUT_KEYS,
+  );
   // `itemPartial` was already pulled out into `collectionSpecific` above.
   const itemPartial = collectionSpecific.itemPartial;
 
@@ -782,12 +791,10 @@ const parseCollectionBody = ({ attributes, content }) => {
   return {
     collection: collectionSpecific.collection,
     sortAndFilterOptions,
-    class: className,
     utilities,
     itemPartial,
     itemTemplate: stripRawTags(content),
     layoutOptions,
-    attributes: remainingAttributes,
   };
 };
 
@@ -815,6 +822,7 @@ const buildCollectionBody = ({
     exclusions,
     sortCriterias,
     keepVisible,
+    ...(utilities?.tag ? { tag: utilities.tag } : {}),
     ...(layoutOptions || {}),
     class:
       [className, classListFromUtilities(utilities)]
@@ -822,7 +830,11 @@ const buildCollectionBody = ({
         .join(" ") || undefined,
     itemPartial,
   };
-  const collAttrsStr = [njkAttrsStringFromObj(collAttrs), attributes || ""]
+  const collAttrsStr = [
+    njkAttrsStringFromObj(collAttrs),
+    utilities?.attributes,
+    attributes,
+  ]
     .filter(Boolean)
     .join(", ");
   const body = wrapInRawTags(itemTemplate);
@@ -836,20 +848,16 @@ const buildCollectionBody = ({
  */
 const parseFlowBody = (block) => {
   if (!block) return undefined;
-  const {
-    class: className,
-    utilities,
-    layoutOptions,
-    attributes,
-  } = parseLayoutAttrs(block.attributes, FLOW_LAYOUT_KEYS);
+  const { utilities, layoutOptions } = parseLayoutAttrs(
+    block.attributes,
+    FLOW_LAYOUT_KEYS,
+  );
 
   const items = extractAllSectionAreaData(block.content || "", "flowItem");
 
   return {
-    class: className,
     utilities,
     layoutOptions,
-    attributes,
     items,
   };
 };
@@ -899,20 +907,16 @@ ${flowItemsStr}
  */
 const parseReelBody = (block) => {
   if (!block) return undefined;
-  const {
-    class: className,
-    utilities,
-    layoutOptions,
-    attributes,
-  } = parseLayoutAttrs(block.attributes, REEL_LAYOUT_KEYS);
+  const { utilities, layoutOptions } = parseLayoutAttrs(
+    block.attributes,
+    REEL_LAYOUT_KEYS,
+  );
 
   const items = extractAllSectionAreaData(block.content || "", "reelItem");
 
   return {
-    class: className,
     utilities,
     layoutOptions,
-    attributes,
     items,
   };
 };
@@ -979,6 +983,12 @@ for (const group of utilityClassGroups || []) {
   }
 }
 
+// Keys inside the styles object that are NOT utility-class values: `tag`
+// and `attributes` are emitted elsewhere and must never become class
+// tokens. `class` is intentionally absent — its value IS class names and
+// passes through to merge. Mirrors `NON_CLASS_KEYS` in utility-classes.js.
+const NON_CLASS_KEYS = new Set(["tag", "attributes"]);
+
 // Mirrors `classListFromUtilities` in utility-classes.js.
 const classListFromUtilities = (utilities) => {
   if (!utilities || typeof utilities !== "object") return "";
@@ -986,6 +996,7 @@ const classListFromUtilities = (utilities) => {
     (utilityClassGroups || []).map((g) => [g.name, g.classPrefix || ""]),
   );
   const tokens = Object.entries(utilities).flatMap(([key, value]) => {
+    if (NON_CLASS_KEYS.has(key)) return [];
     const prefix = prefixByGroup.get(key) ?? "";
     return (Array.isArray(value) ? value : [value])
       .filter((v) => typeof v === "string" && v.trim())
@@ -994,33 +1005,19 @@ const classListFromUtilities = (utilities) => {
   return [...new Set(tokens)].join(" ");
 };
 
-// Mirrors `utilitiesField` in section-primitives.js (built from the same
-// `utilityClassGroups` catalog, delivered here via env.js).
-const utilitiesField = {
-  name: "utilities",
-  label: "Utility Classes",
-  hint: "Pick utility classes by group — merged into the element's class attribute. Use the Class Names field for anything not listed.",
-  widget: "object",
-  required: true,
-  collapsed: true,
-  i18n: "duplicate",
-  summary:
-    "{{palette}} {{variant}} {{spacing}} {{width}} {{typography}} {{borders}} {{misc}} {{general}}",
-  fields: (utilityClassGroups || [])
-    .filter((group) => group.field || group.options?.length)
-    .map((group) => ({
-      name: group.name,
-      label: group.label,
-      required: false,
-      i18n: "duplicate",
-      ...(group.hint ? { hint: group.hint } : {}),
-      ...(group.field || {
-        widget: "select",
-        multiple: group.multiple ?? true,
-        options: group.options,
-      }),
-      dropdown_threshold: 20,
-    })),
+// `utilitiesField` is imported from `./env.js` — serialized verbatim from
+// `utility-classes.js`, so the browser never mirrors it. This derives
+// variants of that canonical "Styles & Attributes" object field (rename,
+// relabel, or drop the Tag select where a tag override cannot apply).
+const commonAttributesField = (overrides = {}) => {
+  const { withTag = true, ...rest } = overrides;
+  return {
+    ...utilitiesField,
+    ...rest,
+    fields: withTag
+      ? utilitiesField.fields
+      : utilitiesField.fields.filter((f) => f.name !== "tag"),
+  };
 };
 
 /**
@@ -1048,73 +1045,64 @@ const splitClassTokens = (classString) => {
 };
 
 /**
- * Parse a section's outer-tag attribute string into structured `sectionWrapper`
- * data: `{ class, utilities, attributes }`. The `class` is promoted to a
- * first-class field so it stops being hidden inside the raw attributes
- * string; tokens matching the utility-class catalog are routed into the
- * `utilities` picker groups, the rest stays free-form in `class`.
+ * Parse an element's njk attribute string into the unified styles object:
+ * `{ <group>: [value, …] | value, class?, tag?, attributes? }` — class
+ * tokens route to picker groups, `tag` becomes a first-class key and any
+ * leftover raw attributes keep verbatim. Returns `undefined` when empty.
  */
-const parseSectionWrapper = (attrsString) => {
+const stylesFromAttrString = (attrsString) => {
   const { extracted, remaining } = extractAttributes(attrsString || "", [
     "class",
+    "tag",
   ]);
-  return {
-    ...splitClassTokens(extracted?.class),
+  const { class: freeClass, utilities } = splitClassTokens(extracted?.class);
+  const styles = {
+    ...(utilities || {}),
+    ...(freeClass ? { class: freeClass } : {}),
+    ...(extracted?.tag ? { tag: extracted.tag } : {}),
     ...(remaining ? { attributes: remaining } : {}),
   };
+  return Object.keys(styles).length ? styles : undefined;
 };
 
 /**
- * Build the section's outer-tag attribute string from `sectionWrapper` data.
- * Picked `utilities` are merged into the single `class="…"` attribute.
+ * Parse a section's outer-tag attribute string into the flat `sectionWrapper`
+ * styles object: `{ <group>: [value, …] | value, class?, tag?, attributes? }`.
+ */
+const parseSectionWrapper = (attrsString) =>
+  stylesFromAttrString(attrsString) || {};
+
+/**
+ * Build the section's outer-tag attribute string from `sectionWrapper` data —
+ * `tag="x", class="…", <raw attrs>`. The `utilities` key is still read for
+ * the legacy nested shape (`sectionWrapper.utilities.*`).
  */
 const buildSectionWrapperString = (sectionWrapper) => {
-  const { class: className, utilities, attributes } = sectionWrapper || {};
-  const merged = [
-    ...new Set(
-      `${className || ""} ${classListFromUtilities(utilities)}`
-        .split(/\s+/)
-        .filter(Boolean),
-    ),
-  ].join(" ");
-  return [merged ? `class="${merged}"` : "", attributes || ""]
+  const { tag, attributes, utilities, ...rest } = sectionWrapper || {};
+  // `rest` holds group keys + the free-form `class` (new flat shape);
+  // `utilities` covers the legacy nested shape.
+  const merged = classListFromUtilities({ ...rest, ...(utilities || {}) });
+  return [
+    tag ? `tag="${tag}"` : "",
+    merged ? `class="${merged}"` : "",
+    attributes || "",
+  ]
     .filter(Boolean)
     .join(", ");
 };
 
 /**
- * Shared CMS field definition for the section wrapper. Groups together the
- * class names and raw attributes that apply to the OUTER section element
- * (e.g. `{% sectionGrid %}`), as opposed to the inner layout element
- * (e.g. `{% grid %}`). Collapsed by default since it is rarely edited.
+ * Shared CMS field definition for the section wrapper — the flat styles
+ * object applying to the OUTER section element (e.g. `{% sectionGrid %}`),
+ * as opposed to the inner layout element (e.g. `{% grid %}`). Collapsed by
+ * default since it is rarely edited.
  */
-const sectionWrapperField = {
+const sectionWrapperField = commonAttributesField({
   name: "sectionWrapper",
-  label: "Section Wrapper Options",
-  hint: "Class names and raw attributes applied to the outer section element",
-  widget: "object",
-  required: false,
-  collapsed: true,
+  label: "Section — Styles & Attributes",
+  hint: "Utility classes, custom class, tag and raw attributes applied to the outer section element",
   i18n: true,
-  fields: [
-    utilitiesField,
-    {
-      name: "class",
-      label: "Section Class Names",
-      widget: "string",
-      hint: "Free-form class names merged with the Utility Classes picked above (e.g. 'my-class another-class')",
-      required: false,
-      i18n: "duplicate",
-    },
-    {
-      name: "attributes",
-      label: "Section Raw Attributes",
-      widget: "string",
-      required: false,
-      i18n: "duplicate",
-    },
-  ],
-};
+});
 
 const parsePartialSyntax = (match) => {
   // Parse the arguments from the captured string
@@ -1254,20 +1242,6 @@ const sectionHeaderField = (parentCompName) => ({
       // editor_components: ec(parentCompName),
     },
     utilitiesField,
-    {
-      name: "class",
-      label: "Header Classes",
-      widget: "string",
-      required: false,
-      i18n: true,
-    },
-    {
-      name: "attributes",
-      label: "Header Raw Attributes",
-      widget: "hidden",
-      required: false,
-      i18n: true,
-    },
   ],
 });
 const sectionFooterField = (parentCompName) => ({
@@ -1288,20 +1262,6 @@ const sectionFooterField = (parentCompName) => ({
       // editor_components: ec(parentCompName),
     },
     utilitiesField,
-    {
-      name: "class",
-      label: "Footer Classes",
-      widget: "string",
-      required: false,
-      i18n: true,
-    },
-    {
-      name: "attributes",
-      label: "Footer Raw Attributes",
-      widget: "hidden",
-      required: false,
-      i18n: true,
-    },
   ],
 });
 
@@ -1906,14 +1866,7 @@ export const icon = {
           ],
         },
         { name: "size", label: "Size", widget: "string", required: false },
-        utilitiesField,
-        { name: "class", label: "Class", widget: "string", required: false },
-        {
-          name: "otherAttrs",
-          label: "Other raw attributes",
-          widget: "string",
-          required: false,
-        },
+        commonAttributesField({ withTag: false }),
       ],
     },
   ],
@@ -1943,13 +1896,18 @@ export const icon = {
       .replace(/(width|height|class)="[^"]*"(?:\s*,)?/g, "")
       .trim();
 
+    const { class: freeClass, utilities } = splitClassTokens(className);
+    const styles = {
+      ...(utilities || {}),
+      ...(freeClass ? { class: freeClass } : {}),
+      ...(otherAttrs ? { attributes: otherAttrs } : {}),
+    };
     return {
       icon: {
         iconLib: { type: iconLib, iconName: iconName },
         // iconName,
         size,
-        ...splitClassTokens(className),
-        otherAttrs,
+        ...(Object.keys(styles).length ? { utilities: styles } : {}),
       },
     };
   },
@@ -1963,7 +1921,7 @@ export const icon = {
     ]
       .filter(Boolean)
       .join(" ");
-    const otherAttrs = data?.icon?.otherAttrs;
+    const otherAttrs = data?.icon?.utilities?.attributes ?? data?.icon?.otherAttrs;
 
     const parts = [`"${iconLib}:${iconName}"`];
 
@@ -2044,13 +2002,7 @@ export const imageShortcode = {
           collapsed: true,
           i18n: true,
           fields: [
-            utilitiesField,
-            {
-              name: "class",
-              label: "Class",
-              widget: "string",
-              required: false,
-            },
+            commonAttributesField({ withTag: false }),
             {
               name: "id",
               label: "Id",
@@ -2110,12 +2062,6 @@ export const imageShortcode = {
               required: false,
               hint: "HTML tag to wrap the image in; Leave empty for none;",
             },
-            {
-              name: "imgAttrs",
-              label: "Other raw image attributes",
-              widget: "string",
-              required: false,
-            },
           ],
         },
       ],
@@ -2159,6 +2105,12 @@ export const imageShortcode = {
       wrapper,
     } = extracted;
 
+    const { class: freeClass, utilities } = splitClassTokens(className);
+    const styles = {
+      ...(utilities || {}),
+      ...(freeClass ? { class: freeClass } : {}),
+      ...(imgAttrs ? { attributes: imgAttrs } : {}),
+    };
     return {
       src,
       attributes: {
@@ -2166,7 +2118,7 @@ export const imageShortcode = {
         ...(aspectRatio && { aspectRatio }),
         ...(width && { width }),
         advanced: {
-          ...splitClassTokens(className),
+          ...(Object.keys(styles).length ? { utilities: styles } : {}),
           ...(id && { id }),
           ...(title && { title }),
           ...(loading && { loading }),
@@ -2174,7 +2126,6 @@ export const imageShortcode = {
           ...(objectFit && { objectFit }),
           ...(noLqip && { noLqip }),
           ...(wrapper && { wrapper }),
-          ...(imgAttrs && { imgAttrs }),
         },
       },
     };
@@ -2197,6 +2148,7 @@ export const imageShortcode = {
     const mergedImageClass = [className, classListFromUtilities(utilities)]
       .filter(Boolean)
       .join(" ");
+    const rawAttrs = utilities?.attributes ?? imgAttrs;
 
     const attrs = {
       src,
@@ -2215,7 +2167,7 @@ export const imageShortcode = {
     };
     const attrsStr = njkAttrsStringFromObj(attrs);
 
-    return `{% image ${attrsStr}${imgAttrs ? ", " + imgAttrs : ""} %}`;
+    return `{% image ${attrsStr}${rawAttrs ? ", " + rawAttrs : ""} %}`;
   },
   // toPreview: function () {
   //   return `<img src="{{src}}" alt="{{alt}}" width="300" />`;
@@ -2258,13 +2210,7 @@ export const embedShortcode = {
           collapsed: true,
           i18n: true,
           fields: [
-            utilitiesField,
-            {
-              name: "class",
-              label: "Class",
-              widget: "string",
-              required: false,
-            },
+            commonAttributesField({ withTag: false }),
             {
               name: "id",
               label: "Id",
@@ -2286,12 +2232,6 @@ export const embedShortcode = {
               required: false,
               hint: "Extra iframe query params, e.g. 'loop=1'.",
             },
-            {
-              name: "attrs",
-              label: "Other raw element attributes",
-              widget: "string",
-              required: false,
-            },
           ],
         },
       ],
@@ -2309,16 +2249,21 @@ export const embedShortcode = {
       "params",
     ]);
     const { url, class: className, id, title, start, params } = extracted;
+    const { class: freeClass, utilities } = splitClassTokens(className);
+    const styles = {
+      ...(utilities || {}),
+      ...(freeClass ? { class: freeClass } : {}),
+      ...(attrs ? { attributes: attrs } : {}),
+    };
     return {
       url,
       attributes: {
         ...(title && { title }),
         advanced: {
-          ...splitClassTokens(className),
+          ...(Object.keys(styles).length ? { utilities: styles } : {}),
           ...(id && { id }),
           ...(start && { start }),
           ...(params && { params }),
-          ...(attrs && { attrs }),
         },
       },
     };
@@ -2337,6 +2282,7 @@ export const embedShortcode = {
     const mergedClass = [className, classListFromUtilities(utilities)]
       .filter(Boolean)
       .join(" ");
+    const rawAttrs = utilities?.attributes ?? attrs;
 
     const args = {
       url,
@@ -2348,7 +2294,7 @@ export const embedShortcode = {
     };
     const attrsStr = njkAttrsStringFromObj(args);
 
-    return `{% embed ${attrsStr}${attrs ? ", " + attrs : ""} %}`;
+    return `{% embed ${attrsStr}${rawAttrs ? ", " + rawAttrs : ""} %}`;
   },
 };
 
@@ -2469,8 +2415,6 @@ export const htmlPartial = {
   // },
 };
 
-console.log({ editorComponents });
-
 export const wrapper = {
   id: "wrapper",
   label: "Wrapper",
@@ -2483,52 +2427,10 @@ export const wrapper = {
       required: false,
       // editor_components: ec("wrapper"),
     },
-    {
-      name: "wrapperTag",
-      label: "Wrapper Tag",
-      required: false,
-      widget: "select",
-      options: [
-        { value: "div", label: "Simple box (div)" },
-        { value: "section", label: "Section (section)" },
-        { value: "hgroup", label: "Heading Group (hgroup)" },
-        { value: "article", label: "article" },
-        { value: "figure", label: "figure" },
-        { value: "figcaption", label: "figcaption" },
-        { value: "details", label: "details" },
-        { value: "summary", label: "summary" },
-        { value: "dialog", label: "dialog" },
-        { value: "aside", label: "aside" },
-        { value: "header", label: "header" },
-        { value: "footer", label: "footer" },
-        { value: "nav", label: "nav" },
-        { value: "main", label: "main" },
-      ],
-    },
-    {
+    commonAttributesField({
       name: "wrapperOptions",
-      label: "Wrapper Attributes",
-      widget: "object",
-      required: false,
-      collapsed: true,
-      fields: [
-        utilitiesField,
-        {
-          name: "class",
-          label: "Class Names",
-          widget: "string",
-          hint: "Free-form class names merged with the Utility Classes picked above (e.g. 'my-class another-class')",
-          required: false,
-        },
-        {
-          name: "attributes",
-          label: "Raw Attributes",
-          widget: "string",
-          hint: 'Any other attribute string (e.g. id="main", data-foo="bar")',
-          required: false,
-        },
-      ],
-    },
+      label: "Styles & Attributes",
+    }),
   ],
   pattern:
     /^{%\s*wrapper\s*([^>]*?)\s*%}\s*([\S\s]*?)\s*{%\s*endwrapper\s*%}$/ms,
@@ -2545,18 +2447,20 @@ export const wrapper = {
     return {
       //content: multilineContent,
       content,
-      wrapperTag,
-      wrapperOptions: parseSectionWrapper(wrapperAttrs),
+      wrapperOptions: {
+        ...parseSectionWrapper(wrapperAttrs),
+        ...(wrapperTag ? { tag: wrapperTag } : {}),
+      },
     };
   },
   toBlock: function (data) {
-    const { content, wrapperTag = "div" } = data;
+    const { content } = data;
     // Convert from multiline to inline for storage
     // const inlineContent = multilineToInline(content);
 
     const tagAttrs = buildSectionWrapperString(data?.wrapperOptions);
 
-    return `{% wrapper tag="${wrapperTag}"${tagAttrs ? `, ${tagAttrs}` : ""} %}
+    return `{% wrapper ${tagAttrs || 'tag="div"'} %}
 ${content}
 {% endwrapper %}`;
   },
@@ -2589,10 +2493,15 @@ const parseCurlyAttrs = (curlyString) => {
       id = token.slice(1);
     else attributes.push(token);
   }
-  return {
-    ...splitClassTokens(classes.join(" ")),
-    ...(id ? { id } : {}),
+  const { class: freeClass, utilities } = splitClassTokens(classes.join(" "));
+  const styles = {
+    ...(utilities || {}),
+    ...(freeClass ? { class: freeClass } : {}),
     ...(attributes.length ? { attributes: attributes.join(" ") } : {}),
+  };
+  return {
+    ...(Object.keys(styles).length ? { utilities: styles } : {}),
+    ...(id ? { id } : {}),
   };
 };
 
@@ -2608,11 +2517,12 @@ const buildCurlyAttrs = (data) => {
         .filter(Boolean),
     ),
   ];
+  const rawAttrs = data?.utilities?.attributes ?? data?.attributes;
   return `{${[
     ".poko",
     ...classes.map((c) => `.${c}`),
     ...(data?.id ? [`#${data.id}`] : []),
-    ...(data?.attributes ? [data.attributes] : []),
+    ...(rawAttrs ? [rawAttrs] : []),
   ].join(" ")}}`;
 };
 
@@ -2620,29 +2530,15 @@ export const curlyAttrs = {
   id: "curlyAttrs",
   label: "Attributes",
   icon: "data_object",
-  trigger: "menuitem",
+  trigger: "button",
   mode: "dialog",
   summary: "{{class}} {{id}}",
   fields: [
-    utilitiesField,
-    {
-      name: "class",
-      label: "Class Names",
-      widget: "string",
-      hint: "Free-form class names merged with the Utility Classes picked above (e.g. 'my-class another-class')",
-      required: false,
-    },
+    commonAttributesField({ withTag: false }),
     {
       name: "id",
       label: "Id",
       widget: "string",
-      required: false,
-    },
-    {
-      name: "attributes",
-      label: "Raw Attributes",
-      widget: "string",
-      hint: 'Any other attribute string (e.g. data-foo="bar", hidden, aria-label="…")',
       required: false,
     },
   ],
@@ -3255,18 +3151,6 @@ export const sectionFlow = {
           // editor_components: ec("sectionFlow"),
         },
         utilitiesField,
-        {
-          name: "class",
-          label: "Flow Item Classes",
-          widget: "string",
-          required: false,
-        },
-        {
-          name: "attributes",
-          label: "Flow Item Raw Attributes",
-          widget: "hidden",
-          required: false,
-        },
       ],
     },
     {
@@ -3280,13 +3164,6 @@ export const sectionFlow = {
       types: [layoutTypeFlow, layoutTypeNone],
     },
     utilitiesField,
-    {
-      name: "class",
-      label: "Layout Class Names",
-      widget: "string",
-      hint: "Class names added to the inner layout element ({% flow %}). For classes on the outer section element, use the Section Wrapper below.",
-      required: false,
-    },
     sectionFooterField("sectionFlow"),
     sectionWrapperField,
   ],
@@ -3304,7 +3181,6 @@ export const sectionFlow = {
       footer,
       items: flow?.items || [],
       layoutOptions: flow?.layoutOptions || {},
-      class: flow?.class,
       utilities: flow?.utilities,
       sectionWrapper: parseSectionWrapper(sectionAttributes),
     };
@@ -3360,18 +3236,6 @@ export const sectionGrid = {
           // editor_components: ec("sectionGrid"),
         },
         utilitiesField,
-        {
-          name: "class",
-          label: "Grid Item Classes",
-          widget: "string",
-          required: false,
-        },
-        {
-          name: "attributes",
-          label: "Grid Item Raw Attributes",
-          widget: "hidden",
-          required: false,
-        },
       ],
     },
     {
@@ -3393,13 +3257,6 @@ export const sectionGrid = {
       ],
     },
     utilitiesField,
-    {
-      name: "class",
-      label: "Layout Class Names",
-      widget: "string",
-      hint: "Class names added to the inner layout element ({% grid %}). For classes on the outer section element, use the Section Wrapper below.",
-      required: false,
-    },
     sectionFooterField("sectionGrid"),
     sectionWrapperField,
     // {
@@ -3427,7 +3284,6 @@ export const sectionGrid = {
       footer,
       items: grid?.items || [],
       layoutOptions: grid?.layoutOptions || {},
-      class: grid?.class,
       utilities: grid?.utilities,
       sectionWrapper: parseSectionWrapper(sectionAttributes),
     };
@@ -3483,18 +3339,6 @@ export const sectionTwoColumns = {
           // editor_components: ec("sectionTwoColumns"),
         },
         utilitiesField,
-        {
-          name: "class",
-          label: "Column Left Classes",
-          widget: "string",
-          required: false,
-        },
-        {
-          name: "attributes",
-          label: "Column Left Raw Attributes",
-          widget: "hidden",
-          required: false,
-        },
       ],
     },
     {
@@ -3514,18 +3358,6 @@ export const sectionTwoColumns = {
           // editor_components: ec("sectionTwoColumns"),
         },
         utilitiesField,
-        {
-          name: "class",
-          label: "Column Right Classes",
-          widget: "string",
-          required: false,
-        },
-        {
-          name: "attributes",
-          label: "Column Right Raw Attributes",
-          widget: "hidden",
-          required: false,
-        },
       ],
     },
     {
@@ -3539,13 +3371,6 @@ export const sectionTwoColumns = {
       types: [layoutTypeSwitcher, layoutTypeFixedFluid, layoutTypeNone],
     },
     utilitiesField,
-    {
-      name: "class",
-      label: "Layout Class Names",
-      widget: "string",
-      hint: "Class names added to the inner layout element ({% twoColumns %}). For classes on the outer section element, use the Section Wrapper below.",
-      required: false,
-    },
     sectionFooterField("sectionTwoColumns"),
     sectionWrapperField,
   ],
@@ -3566,7 +3391,6 @@ export const sectionTwoColumns = {
       itemLeft: twoColumns?.itemLeft,
       itemRight: twoColumns?.itemRight,
       layoutOptions: twoColumns?.layoutOptions || {},
-      class: twoColumns?.class,
       utilities: twoColumns?.utilities,
       sectionWrapper: parseSectionWrapper(sectionAttributes),
     };
@@ -3625,18 +3449,6 @@ export const sectionReel = {
           // editor_components: ec("sectionReel"),
         },
         utilitiesField,
-        {
-          name: "class",
-          label: "Reel Item Classes",
-          widget: "string",
-          required: false,
-        },
-        {
-          name: "attributes",
-          label: "Reel Item Raw Attributes",
-          widget: "hidden",
-          required: false,
-        },
       ],
     },
     {
@@ -3650,13 +3462,6 @@ export const sectionReel = {
       types: [layoutTypeReel, layoutTypeNone],
     },
     utilitiesField,
-    {
-      name: "class",
-      label: "Layout Class Names",
-      widget: "string",
-      hint: "Class names added to the inner layout element ({% reel %}). For classes on the outer section element, use the Section Wrapper below.",
-      required: false,
-    },
     sectionFooterField("sectionReel"),
     sectionWrapperField,
   ],
@@ -3674,7 +3479,6 @@ export const sectionReel = {
       footer,
       items: reel?.items || [],
       layoutOptions: reel?.layoutOptions || {},
-      class: reel?.class,
       utilities: reel?.utilities,
       sectionWrapper: parseSectionWrapper(sectionAttributes),
     };
@@ -3956,13 +3760,6 @@ export const sectionCollection = {
     },
     utilitiesField,
     {
-      name: "class",
-      label: "Layout Class Names",
-      widget: "string",
-      hint: "Class names added to the inner layout element ({% collection %}). For classes on the outer section element, use the Section Wrapper below.",
-      required: false,
-    },
-    {
       name: "itemPartial",
       label: "Item Partial",
       hint: "Select a custom partial to be used to display items",
@@ -3977,13 +3774,6 @@ export const sectionCollection = {
       widget: "hidden",
       // widget: "richtext",
       // editor_components: ec("sectionCollection"),
-      required: false,
-      i18n: true,
-    },
-    {
-      name: "attributes",
-      label: "Collection Raw Attributes",
-      widget: "hidden",
       required: false,
       i18n: true,
     },
@@ -4010,11 +3800,9 @@ export const sectionCollection = {
       collection: parsed?.collection,
       sortAndFilterOptions: parsed?.sortAndFilterOptions,
       layoutOptions: parsed?.layoutOptions,
-      class: parsed?.class,
       utilities: parsed?.utilities,
       itemPartial: parsed?.itemPartial,
       itemTemplate: parsed?.itemTemplate,
-      attributes: parsed?.attributes,
       sectionWrapper: parseSectionWrapper(sectionAttributes),
     };
   },
@@ -4077,18 +3865,6 @@ export const sectionBuilder = {
               widget: "richtext",
             },
             utilitiesField,
-            {
-              name: "class",
-              label: "Area Classes",
-              widget: "string",
-              required: false,
-            },
-            {
-              name: "attributes",
-              label: "Area Raw Attributes",
-              widget: "hidden",
-              required: false,
-            },
           ],
         },
         {
@@ -4112,18 +3888,6 @@ export const sectionBuilder = {
                   editor_components: ec("sectionBuilder"),
                 },
                 utilitiesField,
-                {
-                  name: "class",
-                  label: "Column Left Classes",
-                  widget: "string",
-                  required: false,
-                },
-                {
-                  name: "attributes",
-                  label: "Column Left Raw Attributes",
-                  widget: "hidden",
-                  required: false,
-                },
               ],
             },
             {
@@ -4143,27 +3907,9 @@ export const sectionBuilder = {
                   editor_components: ec("sectionBuilder"),
                 },
                 utilitiesField,
-                {
-                  name: "class",
-                  label: "Column Right Classes",
-                  widget: "string",
-                  required: false,
-                },
-                {
-                  name: "attributes",
-                  label: "Column Right Raw Attributes",
-                  widget: "hidden",
-                  required: false,
-                },
               ],
             },
             utilitiesField,
-            {
-              name: "class",
-              label: "Area Classes",
-              widget: "string",
-              required: false,
-            },
             {
               name: "layoutOptions",
               label: "Layout Options",
@@ -4173,12 +3919,6 @@ export const sectionBuilder = {
               collapsed: true,
               i18n: true,
               types: [layoutTypeSwitcher, layoutTypeFixedFluid, layoutTypeNone],
-            },
-            {
-              name: "attributes",
-              label: "Area Raw Attributes",
-              widget: "hidden",
-              required: false,
             },
           ],
         },
@@ -4204,27 +3944,9 @@ export const sectionBuilder = {
                   editor_components: ec("sectionBuilder"),
                 },
                 utilitiesField,
-                {
-                  name: "class",
-                  label: "Item Classes",
-                  widget: "string",
-                  required: false,
-                },
-                {
-                  name: "attributes",
-                  label: "Item Raw Attributes",
-                  widget: "hidden",
-                  required: false,
-                },
               ],
             },
             utilitiesField,
-            {
-              name: "class",
-              label: "Area Classes",
-              widget: "string",
-              required: false,
-            },
             {
               name: "layoutOptions",
               label: "Layout Options",
@@ -4240,12 +3962,6 @@ export const sectionBuilder = {
                 layoutTypeFauxMasonry,
                 layoutTypeNone,
               ],
-            },
-            {
-              name: "attributes",
-              label: "Area Raw Attributes",
-              widget: "hidden",
-              required: false,
             },
           ],
         },
@@ -4415,12 +4131,6 @@ export const sectionBuilder = {
             },
             utilitiesField,
             {
-              name: "class",
-              label: "Area Classes",
-              widget: "string",
-              required: false,
-            },
-            {
               name: "layoutOptions",
               label: "Layout Options",
               hint: "Manually select a layout and related options",
@@ -4444,12 +4154,6 @@ export const sectionBuilder = {
               collection: "htmlPartials",
               required: false,
               value_field: "{{slug}}",
-            },
-            {
-              name: "attributes",
-              label: "Area Raw Attributes",
-              widget: "hidden",
-              required: false,
             },
           ],
         },
@@ -4475,27 +4179,9 @@ export const sectionBuilder = {
                   editor_components: ec("sectionBuilder"),
                 },
                 utilitiesField,
-                {
-                  name: "class",
-                  label: "Item Classes",
-                  widget: "string",
-                  required: false,
-                },
-                {
-                  name: "attributes",
-                  label: "Item Raw Attributes",
-                  widget: "hidden",
-                  required: false,
-                },
               ],
             },
             utilitiesField,
-            {
-              name: "class",
-              label: "Area Classes",
-              widget: "string",
-              required: false,
-            },
             {
               name: "layoutOptions",
               label: "Layout Options",
@@ -4505,12 +4191,6 @@ export const sectionBuilder = {
               collapsed: true,
               i18n: true,
               types: [layoutTypeFlow, layoutTypeNone],
-            },
-            {
-              name: "attributes",
-              label: "Area Raw Attributes",
-              widget: "hidden",
-              required: false,
             },
           ],
         },
@@ -4536,27 +4216,9 @@ export const sectionBuilder = {
                   editor_components: ec("sectionBuilder"),
                 },
                 utilitiesField,
-                {
-                  name: "class",
-                  label: "Item Classes",
-                  widget: "string",
-                  required: false,
-                },
-                {
-                  name: "attributes",
-                  label: "Item Raw Attributes",
-                  widget: "hidden",
-                  required: false,
-                },
               ],
             },
             utilitiesField,
-            {
-              name: "class",
-              label: "Area Classes",
-              widget: "string",
-              required: false,
-            },
             {
               name: "layoutOptions",
               label: "Layout Options",
@@ -4566,12 +4228,6 @@ export const sectionBuilder = {
               collapsed: true,
               i18n: true,
               types: [layoutTypeReel, layoutTypeNone],
-            },
-            {
-              name: "attributes",
-              label: "Area Raw Attributes",
-              widget: "hidden",
-              required: false,
             },
           ],
         },
@@ -4633,8 +4289,9 @@ export const sectionBuilder = {
     const { header, footer } = parseSectionHeaderFooter(sectionInner);
 
     // Extract all areas with their attributes.
-    // Note: `extractAllSectionAreaDataMultipleTags` already pulls `class` out of
-    // `area.attributes` into `area.class`. We preserve that behaviour.
+    // `extractAllSectionAreaDataMultipleTags` promotes `class`/`tag` into
+    // `area.utilities`; the body parsers merge leftover raw attrs +
+    // `layoutOptions` into the same styles object shape.
     const areas = extractAllSectionAreaDataMultipleTags(sectionInner || "", [
       "area",
       "areaRaw",
@@ -4647,6 +4304,13 @@ export const sectionBuilder = {
 
     // Enrich complex area types with structured data.
     const processedAreas = areas.map((area) => {
+      const mergedUtilities = (parsed) => {
+        const styles = {
+          ...(area.utilities || {}),
+          ...(parsed?.utilities || {}),
+        };
+        return Object.keys(styles).length ? { utilities: styles } : {};
+      };
       if (area.tagName === "twoColumns") {
         const parsed = parseTwoColumnsBody({
           attributes: area.attributes,
@@ -4655,10 +4319,8 @@ export const sectionBuilder = {
 
         return {
           type: "twoColumns",
-          class: area.class || parsed?.class,
-          utilities: area.utilities || parsed?.utilities,
+          ...mergedUtilities(parsed),
           layoutOptions: parsed?.layoutOptions || {},
-          attributes: parsed?.attributes,
           itemLeft: parsed?.itemLeft,
           itemRight: parsed?.itemRight,
         };
@@ -4670,10 +4332,8 @@ export const sectionBuilder = {
         });
         return {
           type: "grid",
-          class: area.class || parsed?.class,
-          utilities: area.utilities || parsed?.utilities,
+          ...mergedUtilities(parsed),
           layoutOptions: parsed?.layoutOptions || {},
-          attributes: parsed?.attributes,
           items: parsed?.items || [],
         };
       }
@@ -4684,10 +4344,8 @@ export const sectionBuilder = {
         });
         return {
           type: "collection",
-          class: area.class || parsed?.class,
-          utilities: area.utilities || parsed?.utilities,
+          ...mergedUtilities(parsed),
           layoutOptions: parsed?.layoutOptions || {},
-          attributes: parsed?.attributes,
           collection: parsed?.collection,
           sortAndFilterOptions: parsed?.sortAndFilterOptions,
           itemPartial: parsed?.itemPartial,
@@ -4700,10 +4358,8 @@ export const sectionBuilder = {
         });
         return {
           type: "flow",
-          class: area.class || parsed?.class,
-          utilities: area.utilities || parsed?.utilities,
+          ...mergedUtilities(parsed),
           layoutOptions: parsed?.layoutOptions || {},
-          attributes: parsed?.attributes,
           items: parsed?.items || [],
         };
       }
@@ -4714,21 +4370,22 @@ export const sectionBuilder = {
         });
         return {
           type: "reel",
-          class: area.class || parsed?.class,
-          utilities: area.utilities || parsed?.utilities,
+          ...mergedUtilities(parsed),
           layoutOptions: parsed?.layoutOptions || {},
-          attributes: parsed?.attributes,
           items: parsed?.items || [],
         };
       }
       // `area` and `areaRaw`: map `tagName` (parser output) onto `type`
       // (the sectionBuilder areas-list discriminator expected by Decap).
+      // Leftover raw attributes fold into `utilities.attributes`.
       if (area.tagName === "area" || area.tagName === "areaRaw") {
+        const styles = {
+          ...(area.utilities || {}),
+          ...(area.attributes ? { attributes: area.attributes } : {}),
+        };
         return {
           type: area.tagName,
-          class: area.class || undefined,
-          utilities: area.utilities,
-          attributes: area.attributes || undefined,
+          ...(Object.keys(styles).length ? { utilities: styles } : {}),
           content: area.content,
         };
       }

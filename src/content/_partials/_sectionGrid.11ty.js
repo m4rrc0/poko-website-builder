@@ -37,6 +37,8 @@ export default async function (data) {
           widthColumnMin: d?.layoutOptions?.widthColumnMin,
           widthColumnMax: d?.layoutOptions?.widthColumnMax,
           class: mergedClass(d),
+          tag: d?.utilities?.tag,
+          attributes: d?.utilities?.attributes,
         },
       });
     },

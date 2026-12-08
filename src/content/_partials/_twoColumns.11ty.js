@@ -1,3 +1,5 @@
+import { extraAttrsString } from "../../config-11ty/plugins/partialShortcodes/render-structured-section.js";
+
 export default function ({
   content,
   type,
@@ -11,6 +13,9 @@ export default function ({
   // to pass
   class: className,
   tag,
+  attributes,
+  __cascade,
+  ...attrs
 }) {
   // Default: switcher (Symmetrical)
   const layoutClass = type === "fixedFluid" ? "fixed-fluid" : "switcher";
@@ -50,7 +55,7 @@ export default function ({
   // `
   //       : "";
 
-  return `<${tag || "div"} class="${classes}" ${styleStr}>
+  return `<${tag || "div"} class="${classes}" ${styleStr}${extraAttrsString(attrs, attributes)}>
 ${content}
 </${tag || "div"}>
 `;

@@ -47,6 +47,26 @@ export const mergedClass = (entity) =>
     .join(" ");
 
 /**
+ * Serialize leftover shortcode kwargs into a trailing HTML attribute string
+ * (with a leading space, or "" when empty). `attrs` is the caller's
+ * destructuring `...rest`, so it only holds unknown kwargs; the raw
+ * `attributes` string (structured-mode free-form input) is appended verbatim.
+ * `__keywords` (nunjucks positional args) emit as bare tokens — `hidden`,
+ * `open`, … `true` values also emit bare.
+ */
+export function extraAttrsString(attrs = {}, attributes) {
+  const { __keywords, ...rest } = attrs || {};
+  const parts = [
+    ...(Array.isArray(__keywords) ? __keywords : []),
+    ...Object.entries(rest)
+      .filter(([, v]) => v != null && v !== false && v !== "")
+      .map(([k, v]) => (v === true ? String(k) : `${k}="${String(v)}"`)),
+    ...(attributes ? [String(attributes)] : []),
+  ];
+  return parts.length ? ` ${parts.join(" ")}` : "";
+}
+
+/**
  * Must be invoked as `renderStructuredSection.call(this, data, opts)`.
  *
  * @this  {object}  the 11ty.js partial render context.
@@ -89,6 +109,8 @@ export async function renderStructuredSection(data, opts) {
           __cascade: cascade,
           content: html,
           class: mergedClass(header),
+          tag: header?.utilities?.tag,
+          attributes: header?.utilities?.attributes,
         }),
       );
     }
@@ -103,6 +125,8 @@ export async function renderStructuredSection(data, opts) {
           __cascade: cascade,
           content: html,
           class: mergedClass(footer),
+          tag: footer?.utilities?.tag,
+          attributes: footer?.utilities?.attributes,
         }),
       );
     }
@@ -110,17 +134,24 @@ export async function renderStructuredSection(data, opts) {
     innerContent = parts.join("\n");
   }
 
+  const { class: _swClass, utilities: swUtils, ...swGroups } =
+    sectionWrapper || {};
   const wrapperClass = mergedClass({
+    // `data.class` is the fallback (inline-mode flat arg); `class` is
+    // excluded from the view below so it isn't emitted twice.
     class: sectionWrapper?.class ?? flatClass ?? "",
-    utilities: sectionWrapper?.utilities,
+    // Flat styles object (new shape) + legacy nested `utilities` — both
+    // read so older frontmatter keeps working.
+    utilities: { ...swGroups, ...(swUtils || {}) },
   });
   const wrapperAttrs = sectionWrapper?.attributes
     ? ` ${sectionWrapper.attributes}`
     : "";
+  const wrapperTag = sectionWrapper?.tag ?? tag;
 
-  return `<${tag || "section"} class="${opts.outerClass} ${wrapperClass}"${wrapperAttrs}>
+  return `<${wrapperTag || "section"} class="${opts.outerClass} ${wrapperClass}"${wrapperAttrs}>
 ${innerContent || ""}
-</${tag || "section"}>`;
+</${wrapperTag || "section"}>`;
 }
 
 /**
@@ -154,6 +185,8 @@ export async function renderItemsListInner({
           __cascade: cascade,
           content: html,
           class: mergedClass(item),
+          tag: item?.utilities?.tag,
+          attributes: item?.utilities?.attributes,
         });
       }),
     )
@@ -199,6 +232,8 @@ export async function renderAreasInner({
             __cascade: cascade,
             content: html,
             class: mergedClass(area),
+            tag: area?.utilities?.tag,
+            attributes: area?.utilities?.attributes,
           });
         }
 
@@ -217,6 +252,8 @@ export async function renderAreasInner({
               widthFixed: area.layoutOptions?.widthFixed,
               widthFluidMin: area.layoutOptions?.widthFluidMin,
               class: mergedClass(area),
+              tag: area?.utilities?.tag,
+              attributes: area?.utilities?.attributes,
             },
           });
 
@@ -232,6 +269,8 @@ export async function renderAreasInner({
               widthWrap: area.layoutOptions?.widthWrap,
               columns: area.layoutOptions?.columns,
               class: mergedClass(area),
+              tag: area?.utilities?.tag,
+              attributes: area?.utilities?.attributes,
             },
           });
 
@@ -244,6 +283,8 @@ export async function renderAreasInner({
             wrapperProps: {
               gap: area.layoutOptions?.gap,
               class: mergedClass(area),
+              tag: area?.utilities?.tag,
+              attributes: area?.utilities?.attributes,
             },
           });
 
@@ -260,6 +301,8 @@ export async function renderAreasInner({
               height: area.layoutOptions?.height,
               noBar: area.layoutOptions?.noBar,
               class: mergedClass(area),
+              tag: area?.utilities?.tag,
+              attributes: area?.utilities?.attributes,
             },
           });
 
@@ -283,6 +326,8 @@ export async function renderAreasInner({
             height: area.layoutOptions?.height,
             noBar: area.layoutOptions?.noBar,
             class: mergedClass(area),
+            tag: area?.utilities?.tag,
+            attributes: area?.utilities?.attributes,
             itemPartial: area.itemPartial,
           });
           // An empty, non-`keepVisible` collection drops the area only.
@@ -331,6 +376,8 @@ export async function renderColumnsPairInner({
       __cascade: cascade,
       content: html,
       class: mergedClass(col),
+      tag: col?.utilities?.tag,
+      attributes: col?.utilities?.attributes,
     });
   };
 

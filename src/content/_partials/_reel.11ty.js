@@ -1,3 +1,5 @@
+import { extraAttrsString } from "../../config-11ty/plugins/partialShortcodes/render-structured-section.js";
+
 export default function ({
   content,
   type,
@@ -7,6 +9,9 @@ export default function ({
   noBar,
   class: className,
   tag,
+  attributes,
+  __cascade,
+  ...attrs
 }) {
   const styles = {
     "--gap": gap,
@@ -19,7 +24,7 @@ export default function ({
     .join(" ");
   styleStr = styleStr ? `style="${styleStr}"` : "";
 
-  return `<${tag || "div"} class="layout area main list-reel ${type || "reel"} ${noBar ? "no-bar" : ""} ${className || ""}" ${styleStr}>
+  return `<${tag || "div"} class="layout area main list-reel ${type || "reel"} ${noBar ? "no-bar" : ""} ${className || ""}" ${styleStr}${extraAttrsString(attrs, attributes)}>
 ${content}
 </${tag || "div"}>`;
 }
