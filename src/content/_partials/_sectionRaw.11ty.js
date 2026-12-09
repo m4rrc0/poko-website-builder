@@ -8,7 +8,7 @@ export default async function ({
   __cascade,
   ...attrs
 }) {
-  const attrStr = extraAttrsString(attrs, attributes);
+  const attrStr = extraAttrsString(attrs, attributes, __cascade);
   return tag || className || attrStr
     ? `<${tag || "section"} class="section-raw ${className || ""}"${attrStr}>
 ${content}

@@ -9,6 +9,7 @@ import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { join, dirname } from "node:path";
+import { extraAttrsString } from "./render-structured-section.js";
 
 const PARTIALS_DIR = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -18,7 +19,9 @@ const PARTIALS_DIR = join(
 const partials = {};
 const ctx = {
   partial(name, data) {
-    return partials[name].call(ctx, data);
+    // Mimic renderPartial (plugins/partials/index.js): the whole cascade is
+    // spread into the partial's data at top level, `__cascade` preserved.
+    return partials[name].call(ctx, { ...(data?.__cascade ?? {}), ...data });
   },
   renderTemplate: async (src) => src,
 };
@@ -74,4 +77,32 @@ test("legacy shapes stay compatible", async () => {
   assert.match(html, /<div class="cell item-grid i-cls">/);
   // `data.class` (layout level) must NOT leak to the outer section.
   assert.doesNotMatch(html, /section-grid layout-cls/);
+});
+
+test("extraAttrsString subtracts data-cascade keys", () => {
+  const cascade = { brand: {}, page: { url: "/" }, lang: "fr" };
+  // Partial destructures `__cascade` out and forwards it (the common shape).
+  assert.equal(
+    extraAttrsString({ foo: "1", lang: "fr" }, "", cascade),
+    ' foo="1"',
+  );
+  // Partial leaves `__cascade` inside `...attrs` — helper consumes it itself.
+  assert.equal(
+    extraAttrsString({ ...cascade, __cascade: cascade, foo: "1" }, ""),
+    ' foo="1"',
+  );
+});
+
+test("data cascade keys never leak into emitted attributes", async () => {
+  const html = await partials._sectionGrid.call(ctx, {
+    __cascade: {
+      secretEnv: "TOPSECRET",
+      brandConfig: { x: 1 },
+      page: { url: "/" },
+    },
+    header: { content: "H" },
+    items: [{ content: "A" }],
+  });
+  assert.match(html, /<header class="area header +">/);
+  assert.doesNotMatch(html, /secretEnv|TOPSECRET|brandConfig|page="/);
 });

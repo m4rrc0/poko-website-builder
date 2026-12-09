@@ -8,7 +8,7 @@ export default function ({
   __cascade,
   ...attrs
 }) {
-  return `<${tag || "div"} class="cell item-two-columns ${className || ""}"${extraAttrsString(attrs, attributes)}>
+  return `<${tag || "div"} class="cell item-two-columns ${className || ""}"${extraAttrsString(attrs, attributes, __cascade)}>
 ${content}
 </${tag || "div"}>`;
 }

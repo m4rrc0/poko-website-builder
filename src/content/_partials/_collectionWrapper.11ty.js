@@ -11,7 +11,7 @@ export default async function ({
 }) {
   const styleStr = style ? `style="${style}"` : "";
 
-  return `<${tag || "div"} class="${className}" ${styleStr}${extraAttrsString(attrs, attributes)}>
+  return `<${tag || "div"} class="${className}" ${styleStr}${extraAttrsString(attrs, attributes, __cascade)}>
 ${content}
 </${tag || "div"}>`;
 }

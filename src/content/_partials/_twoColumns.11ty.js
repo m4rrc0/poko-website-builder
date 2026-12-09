@@ -55,7 +55,7 @@ export default function ({
   // `
   //       : "";
 
-  return `<${tag || "div"} class="${classes}" ${styleStr}${extraAttrsString(attrs, attributes)}>
+  return `<${tag || "div"} class="${classes}" ${styleStr}${extraAttrsString(attrs, attributes, __cascade)}>
 ${content}
 </${tag || "div"}>
 `;

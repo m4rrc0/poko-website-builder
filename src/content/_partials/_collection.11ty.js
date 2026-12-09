@@ -185,7 +185,7 @@ ${fallback}
   // TODO: Improve. This seems fragile!
   //  Should we use partialSc instead of partialWrapperSc to process with JS?
 
-  const attrStr = extraAttrsString(attrs, attributes);
+  const attrStr = extraAttrsString(attrs, attributes, __cascade);
   if (wrapperPartial) {
     const kwargStr = [
       `class="${wrapperClasses}"`,

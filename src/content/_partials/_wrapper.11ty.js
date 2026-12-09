@@ -8,7 +8,7 @@ export default async function ({
   __cascade,
   ...attrs
 }) {
-  return `<${tag || "div"} class="${className || ""}"${extraAttrsString(attrs, attributes)}>
+  return `<${tag || "div"} class="${className || ""}"${extraAttrsString(attrs, attributes, __cascade)}>
 ${content}
 </${tag || "div"}>`;
 }

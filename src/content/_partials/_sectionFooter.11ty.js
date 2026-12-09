@@ -8,7 +8,7 @@ export default function ({
   __cascade,
   ...attrs
 }) {
-  return `<${tag || "footer"} class="area footer ${className || ""}"${extraAttrsString(attrs, attributes)}>
+  return `<${tag || "footer"} class="area footer ${className || ""}"${extraAttrsString(attrs, attributes, __cascade)}>
 ${content}
 </${tag || "footer"}>`;
 }

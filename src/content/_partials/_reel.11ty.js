@@ -24,7 +24,7 @@ export default function ({
     .join(" ");
   styleStr = styleStr ? `style="${styleStr}"` : "";
 
-  return `<${tag || "div"} class="layout area main list-reel ${type || "reel"} ${noBar ? "no-bar" : ""} ${className || ""}" ${styleStr}${extraAttrsString(attrs, attributes)}>
+  return `<${tag || "div"} class="layout area main list-reel ${type || "reel"} ${noBar ? "no-bar" : ""} ${className || ""}" ${styleStr}${extraAttrsString(attrs, attributes, __cascade)}>
 ${content}
 </${tag || "div"}>`;
 }

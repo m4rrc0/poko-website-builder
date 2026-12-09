@@ -53,13 +53,23 @@ export const mergedClass = (entity) =>
  * `attributes` string (structured-mode free-form input) is appended verbatim.
  * `__keywords` (nunjucks positional args) emit as bare tokens — `hidden`,
  * `open`, … `true` values also emit bare.
+ *
+ * `renderPartial` spreads the whole data cascade into the partial's data, so
+ * `rest` also carries every cascade key — those are subtracted via `cascade`
+ * (the partial's destructured `__cascade`) or `attrs.__cascade` when the
+ * partial leaves it in `rest`. Side effect: a manual kwarg sharing a cascade
+ * key's name can't emit (safety over edge-case emit).
  */
-export function extraAttrsString(attrs = {}, attributes) {
-  const { __keywords, ...rest } = attrs || {};
+export function extraAttrsString(attrs = {}, attributes, cascade) {
+  const { __keywords, __cascade, ...rest } = attrs || {};
+  const skip = new Set([
+    "__cascade",
+    ...Object.keys(__cascade ?? cascade ?? {}),
+  ]);
   const parts = [
     ...(Array.isArray(__keywords) ? __keywords : []),
     ...Object.entries(rest)
-      .filter(([, v]) => v != null && v !== false && v !== "")
+      .filter(([k, v]) => !skip.has(k) && v != null && v !== false && v !== "")
       .map(([k, v]) => (v === true ? String(k) : `${k}="${String(v)}"`)),
     ...(attributes ? [String(attributes)] : []),
   ];
