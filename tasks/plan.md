@@ -1,71 +1,64 @@
-# Implementation Plan: Build log system
+# Implementation Plan: Sveltia asset metadata in `{% image %}`
 
-Spec: `docs/specs/build-log.md` (approved; manifest deferred to future work)
+Spec: `docs/specs/image-asset-metadata.md` (approved through prior-turn review)
 
 ## Overview
 
-Single log facade (`src/utils/log/logger.js`) with level + format env control, an
-Eleventy-logger adapter routing all engine/plugin output through it, a TTY spinner for
-the image phase, and a versioned NDJSON event stream for machine ingestion.
+Read `.sveltia/media/<repo-asset-path>.json` for CMS-managed images in the
+`{% image %}` shortcode, merge metadata into the emitted markup as fill-only
+attributes (explicit shortcode args always win), and switch the markup path to
+`returnType: "json"` + `Image.generateObject` + a small escaping serializer so
+`data-*` values are emitted safely.
 
 ## Architecture Decisions
 
-- **`createLogger` factory + singleton `log`** — tests build isolated loggers with a
-  fake writer; production code uses the shared one. No monkeypatching `console`.
-- **Levels:** `silent|error|warn|info|debug` (Vite-style). `DEBUG=true` → `debug`.
-- **All diagnostics → stderr.** `stdout` untouched.
-- **Eleventy adapter** implements the `ConsoleLogger` surface (`log/info/warn/error/
-  forceLog/logWithOptions/message/toStream/outputStream/closeStream/isVerbose/
-  isChalkEnabled/overrideLogger/isLoggingEnabled`) and forwards to the facade.
-  `[11ty/eleventy-img] Processing …` → progress ticks (info) + per-file line (debug).
-- **Phases:** `log.phase(scope, label)` → `done/fail`; spinner only when
-  `stderr.isTTY && format==="pretty" && level>=info`; non-TTY gets plain start/done lines.
-- **Dep:** `yocto-spinner@^1.2.2` (runtime, justified in spec; + transitive `yoctocolors`).
-- **`import "dotenv/config"` first in `scripts/cli.js`** so `.env`-resident
-  `POKO_LOG_*` applies even to early warnings (init.js).
-- **directoryOutputPlugin** registered only when level ≥ `debug` (it writes raw
-  `console.log`; can't be leveled).
-- **`poko dev`** same wiring (watch mode: `Watching…`, `File changed` → info lines;
-  per-rebuild phases).
+- **Path derivation**: `assetRepoPath(src)` = `manifestKey(src)` →
+  `${CONTENT_DIR}${key}`; metadata at `.sveltia/media/${repoPath}.json` under
+  cwd. `manifestKey` becomes an export of `image-manifest.js`.
+- **No cache**: uncached `readTextFile` ≲1 ms; `--serve` stays fresh.
+- **Fill-only merge**: `applyAssetMeta(args, meta, lang)` — sets a key only
+  when absent from `args` and `args.imgAttributes`.
+- **`data-*`/`aria-*` passthrough**: `prepareImageArgs` pulls those keys out of
+  `...opts` into `imgAttributes` (manual `data-credit` overrides work).
+- **Serializer**: `Image.generateObject` gives `{img}|{picture:{@children}}`;
+  `objectToHtml` emits it escaping every attr (eleventy-img escapes only alt).
+  LQIP decorates the img tree node — `rewriteImgTag` regex deleted.
 
 ## Task List
 
-### Phase 1: Foundation
-- [x] T1: `src/utils/log/logger.js` + `logger.test.js` — facade, levels, ndjson, warnOnce, redact
-- [x] T2: `src/utils/log/eleventy-logger.js` + tests — ConsoleLogger-compatible adapter
+### Phase 1: plumbing (independent, low-risk)
+- [ ] T1: `image-manifest.js` — export `manifestKey()`
+- [ ] T2: `image.args.js` + `image.args.test.js` — `data-*`/`aria-*` passthrough
 
 ### Checkpoint A
-- [x] `npm test` green; facade + adapter unit-tested
+- [ ] `npm test` green (T2 test red→green)
 
-### Phase 2: Wiring
-- [x] T3: `npm i yocto-spinner`; `scripts/cli.js` — dotenv-first, adapter inject, header, phases, `build.done` summary
-- [x] T4: `env.config.js` — export `POKO_LOG_LEVEL`/`POKO_LOG_FORMAT`; warns → `warnOnce`; env dumps → redacted `log.debug`
-- [x] T5: `eleventy.config.js` — dumps → facade; `directoryOutputPlugin` @debug; section-shortcode warns → facade
-- [x] T6: `populateInputDir` → facade (drop its `logger` util + `logLevel` option)
+### Phase 2: metadata merge (still `returnType: "html"`)
+- [ ] T3: `image.js` + `image.test.js` — `assetRepoPath`, `readAssetMetadata`,
+      `localized`, `applyAssetMeta`, wired into `image()`
 
 ### Checkpoint B
-- [x] `npm run clean:cache && npm run build` — verify level matrix + spinner + ndjson manually
+- [ ] `npm test` green; metadata attrs emitted through existing html path
+      (unescaped — T4 fixes)
 
-### Phase 3: Migration + polish
-- [x] T7a: plugins' `console.*` → facade (favicons, private-embed, partials, partialShortcodes, customRenderers, buildExternalCSS, unocss, ctxCss, io/html-classes transforms, keystatic manual-passthrough)
-- [x] T7b: filters/shortcodes/misc `console.*` → facade (image.js, links.js, html.js, i18n.js, init.js, utils/build.js, cms-config config.js/page.js/defaultEditorComponents dumps)
-- [x] T8: `poko dev` verification (watch + rebuild phases)
-- [x] T9: `npm test` glob → `src/`; ADR-002; final matrix verification
+### Phase 3: json + serializer
+- [ ] T4: `image.js` — `returnType:"json"`, `generateObject`, `objectToHtml`,
+      LQIP on tree node, drop `rewriteImgTag`; serializer tests
 
 ### Checkpoint C
-- [x] Full suite green; spec success criteria met
+- [ ] `npm test` green; `npm run build:content` — diff emitted `<img>` markup
+      vs pre-change; fixture `.sveltia` JSON verified end-to-end
 
 ## Risks and Mitigations
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| Custom logger missing a `ConsoleLogger` method → Eleventy throws mid-build | Med | Implement full surface; adapter unit-tested; integration build |
-| `.env` `POKO_LOG_*` unread by early-imported logger | Low | `dotenv/config` first import in cli.js + lazy level resolution |
-| `userCmsConfig` warns still ×5 in one import cycle | Low | `warnOnce` keyed dedupe |
-| Spinner breaks under Bun | Low | `process.stderr`+TTY check only; yocto-spinner is pure JS |
-| Third-party `console.log` bypasses (directory-output) | Low | Plugin gated to debug; own tree later |
-| Errors swallowed by catch→`return ""` paths | Med | Migrate those catches to `log.error` during T7 |
+| `Image.generateObject` not on the default ESM export | Med | Verified: `module.exports.generateObject` on `img.js` main |
+| `sizes`/`srcset`/`fallback` logic regressions | Med | `generateObject` is eleventy-img's own logic; build diff check |
+| Metadata JSON malformed | Low | catch → `warnOnce`, render without meta |
+| `CONTENT_PATH_PREFIX` sites | Low | `media_folder` has no prefix; `${CONTENT_DIR}${key}` mirrors Sveltia |
+| data-* in `args` vs `imgAttributes` precedence | Low | `setIfAbsent` checks both |
 
 ## Open Questions
 
-None — spec resolved all (manifest deferred).
+None — spec resolved all (preview parity deferred).

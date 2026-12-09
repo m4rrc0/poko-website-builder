@@ -5,10 +5,115 @@ import {
   imageTransformOptions,
   maxWidthInPx,
 } from "../../plugins/imageTransform.js";
-import { isManifestSource, recordImageStats } from "../../image-manifest.js";
+import {
+  isManifestSource,
+  manifestKey,
+  recordImageStats,
+} from "../../image-manifest.js";
 import { prepareImageArgs } from "./image.args.js";
-import { WORKING_DIR } from "../../../../env.config.js";
+import {
+  CONTENT_DIR,
+  WORKING_DIR,
+  defaultLangCode,
+} from "../../../../env.config.js";
+import { readTextFile } from "../../../utils/runtime.js";
 import { log } from "../../../utils/log/logger.js";
+
+// ---------------------------------------------------------------------------
+// Sveltia asset metadata — `.sveltia/media/<repo asset path>.json` mirrors the
+// asset's repo path (with `media_libraries.default.config.metadata: true` the
+// CMS keeps per-asset credit/license/alt/description/tags/focus/custom fields
+// there). On `{% image %}` calls for CMS-managed sources we fill the args the
+// caller didn't set — explicitly declared attributes always win.
+// ---------------------------------------------------------------------------
+
+// `/_images/x.webp` (or the fs form `_content/_images/x.webp`) ->
+// `.sveltia/media/_content/_images/x.webp.json`; null for non-media sources.
+export const assetMetaPath = (srcRaw) => {
+  const key = manifestKey(srcRaw);
+  return key ? `.sveltia/media/${CONTENT_DIR}${key}.json` : null;
+};
+
+// Parsed metadata object, or null. ENOENT is the common case (most assets have
+// no metadata file) — anything else is unexpected and gets a warnOnce.
+export const readAssetMetadata = (metaPath) =>
+  readTextFile(metaPath)
+    .then((text) => JSON.parse(text))
+    .catch((e) => {
+      if (e?.code !== "ENOENT") {
+        log.warnOnce(
+          `img:meta:${metaPath}`,
+          "img",
+          "img.meta.error",
+          `metadata read failed for ${metaPath}: ${e?.message}`,
+        );
+      }
+      return null;
+    });
+
+// Locale-keyed value (`{ en:…, _default:… }`) or plain string -> string for
+// the current lang, falling back to _default then the first declared value.
+export const localized = (v, lang) =>
+  typeof v === "string" ? v : v?.[lang] ?? v?._default ?? Object.values(v ?? {})[0];
+
+// metadata JSON -> shortcode args, fill-only: a key is set only when absent
+// from `args` AND `args.imgAttributes` (explicit attributes always win,
+// including `alt=""` to deliberately blank it). Non-img keys are emitted as
+// `data-*` (credit/license/source/tags/custom `fields.*`).
+export const applyAssetMeta = (args, meta, lang) => {
+  const fill = { ...args };
+  const set = (key, value) => {
+    if (
+      value !== undefined &&
+      value !== null &&
+      fill[key] === undefined &&
+      fill.imgAttributes?.[key] === undefined
+    ) {
+      fill[key] = value;
+    }
+  };
+  set("alt", localized(meta?.alt, lang));
+  set(
+    "objectPosition",
+    meta?.focus && Number.isFinite(meta.focus.x) && Number.isFinite(meta.focus.y)
+      ? `${meta.focus.x}% ${meta.focus.y}%`
+      : undefined,
+  );
+  set("data-credit", meta?.credit);
+  set("data-license-name", meta?.license?.name);
+  set("data-license-url", meta?.license?.url);
+  set("data-description", localized(meta?.description, lang));
+  set("data-source-service", meta?.source?.service);
+  set("data-source-id", meta?.source?.id);
+  set("data-source-url", meta?.source?.url);
+  if (Array.isArray(meta?.tags) && meta.tags.length) {
+    set("data-tags", JSON.stringify(meta.tags));
+  }
+  // attr *names* aren't escaped (values are) — a fields key like
+  // `x" onclick="…` would inject markup, so skip unsafe attribute names.
+  for (const [name, value] of Object.entries(meta?.fields ?? {})) {
+    if (!SAFE_FIELD_NAME.test(name)) {
+      log.warnOnce(
+        `img:meta:field:${name}`,
+        "img",
+        "img.meta.field",
+        `skipped invalid metadata field name "${name}"`,
+      );
+      continue;
+    }
+    set(
+      `data-field-${name}`,
+      value != null && typeof value === "object"
+        ? localized(value, lang)
+        : value == null
+          ? undefined
+          : String(value),
+    );
+  }
+  return fill;
+};
+
+const SAFE_FIELD_NAME = /^[a-zA-Z0-9_-]+$/;
 
 // ---------------------------------------------------------------------------
 // LQIP (Low-Quality Image Placeholder) — implements the technique from
@@ -151,32 +256,60 @@ export function wireLqipBundleManager(eleventyConfig) {
   eleventyConfigRef = eleventyConfig;
 }
 
-// Merge `bg` css into the generated <img> tag's style attr and optionally
-// strip fetchpriority="high". The html returned by eleventy-img contains a
-// single <img> (optionally wrapped in <picture>).
-const rewriteImgTag = (html, { bg, dropFetchpriority }) =>
-  html.replace(/<img\b[^>]*>/, (tag) => {
-    let t = tag;
-    if (dropFetchpriority) {
-      t = t.replace(/\s*fetchpriority=["']high["']/i, "");
+// Serialize `Image.generateObject()`'s tree ({img:{…}} or
+// {picture:{@children:[{source:{…}},{img:{…}}]}}). eleventy-img's own
+// mapObjectToHTML escapes only `alt` — data-* values (credit HTML, tags
+// JSON, …) would be emitted raw — so we escape every attribute value here.
+// Inline output only: stock also supports whitespaceMode:"block" (indented
+// lines) but nothing in the pipeline sets it — re-add if ever needed.
+const CHILDREN_KEY = "@children";
+
+const escapeAttr = (value) =>
+  String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
+const tagHtml = (name, attrs = {}) => {
+  const pairs = Object.entries(attrs)
+    .filter(([key]) => key !== CHILDREN_KEY)
+    .map(([key, value]) => `${key}="${escapeAttr(value)}"`)
+    .join(" ");
+  return `<${name}${pairs ? ` ${pairs}` : ""}>`;
+};
+
+export const objectToHtml = (tree) => {
+  const out = [];
+  for (const [tag, attrs] of Object.entries(tree)) {
+    out.push(tagHtml(tag, attrs));
+    const children = attrs[CHILDREN_KEY];
+    if (Array.isArray(children)) {
+      for (const child of children) {
+        const [childTag, childAttrs] = Object.entries(child)[0];
+        out.push(tagHtml(childTag, childAttrs));
+      }
+      out.push(`</${tag}>`);
     }
-    if (/style\s*=\s*"/i.test(t)) {
-      t = t.replace(
-        /style\s*=\s*"([^"]*)"/i,
-        (m, s) => `style="${s.replace(/\s*;?\s*$/, "")};${bg}"`,
-      );
-    } else if (/style\s*=\s*'/i.test(t)) {
-      t = t.replace(
-        /style\s*=\s*'([^']*)'/i,
-        (m, s) => `style='${s.replace(/\s*;?\s*$/, "")};${bg}'`,
-      );
-    } else {
-      t = t.replace(/\s*\/?>$/, (tail) => ` style="${bg}"${tail}`);
-    }
-    return t;
-  });
+  }
+  return out.join("");
+};
 
 export async function image(args) {
+  // Sveltia asset metadata fills attributes the caller didn't set — explicit
+  // shortcode args (and `imgAttributes`) always win.
+  const metaPath = isManifestSource(args?.src) ? assetMetaPath(args.src) : null;
+  if (metaPath) {
+    const meta = await readAssetMetadata(metaPath);
+    if (meta) {
+      args = applyAssetMeta(
+        args,
+        meta,
+        this?.ctx?.lang || this?.page?.lang || defaultLangCode,
+      );
+    }
+  }
+
   // Shared with the CMS preview stub (preview-njk.js) — the pure arg→attrs
   // computation lives in ./image.args.js so they can't diverge.
   const {
@@ -193,11 +326,22 @@ export async function image(args) {
     opts,
   } = prepareImageArgs(args);
 
+  // prepareImageArgs defaults a missing alt to "" (decorative) — surface it
+  // once per src so forgotten alts stay findable without breaking the build.
+  if (args?.alt === undefined && args?.imgAttributes?.alt === undefined) {
+    log.warnOnce(
+      `img:alt:${srcRaw}`,
+      "img",
+      "img.alt.default",
+      `no alt for ${srcRaw} — emitting alt="" (decorative)`,
+    );
+  }
+
   const options = deepmerge.all(
     [
       imageTransformOptions,
       {
-        returnType: "html",
+        returnType: "json",
         ...(widths && { widths }),
         htmlOptions: {
           imgAttributes,
@@ -223,7 +367,12 @@ export async function image(args) {
       enumerable: false,
     });
   }
-  let html = await Image(src, options);
+  const stats = await Image(src, options);
+  // Resolve the <img>/<picture> structure with eleventy-img's own generator
+  // (lowsrc/srcset/sizes/fallback); objectToHtml serializes it below.
+  const tree = Image.generateObject(stats, {}, {}, {
+    htmlOptions: options.htmlOptions,
+  });
   // CMS preview manifest — key by the CMS-facing path (`/_images/…`).
   if (isManifestSource(srcRaw)) {
     try {
@@ -237,19 +386,15 @@ export async function image(args) {
       );
     }
   }
-  // if (!html) {
-  //   console.error({ error, src, options, page: this.page.fileSlug });
-  // }
-  html = width
-    ? html.replace(`${width}w`, "1x").replace(`${width * 2}w`, "2x")
-    : html;
 
   // ---------------- LQIP decoration (opaque images only) ----------------
+  const imgNode =
+    tree.img ?? tree.picture?.[CHILDREN_KEY]?.find((child) => child.img)?.img;
   const skipLqip =
     Boolean(noLqip) ||
     Boolean(args?.["data-no-lqip"]) ||
     /\bbackground(?:-[a-z]+)?\s*:/i.test(imgAttributes?.style || "");
-  if (html && !skipLqip) {
+  if (imgNode && !skipLqip) {
     try {
       const emitted = lastEmittedFile(Image.statsSync(src, options));
       // Alpha comes from the emitted file's own metadata (the file the
@@ -286,10 +431,11 @@ export async function image(args) {
           if (preloadUrl) layers.unshift(preloadUrl);
         }
 
-        html = rewriteImgTag(html, {
-          bg: bgCssFor(layers, position, size),
-          dropFetchpriority: preloadUrl !== null,
-        });
+        const bg = bgCssFor(layers, position, size);
+        imgNode.style = imgNode.style
+          ? `${imgNode.style.replace(/\s*;?\s*$/, "")};${bg}`
+          : bg;
+        if (preloadUrl !== null) delete imgNode.fetchpriority;
         if (preloadUrl && bundleManagers?.html && this?.page?.url) {
           bundleManagers.html.addToPage(
             this.page.url,
@@ -307,6 +453,24 @@ export async function image(args) {
       );
     }
   }
+
+  // `width` rewrites w-descriptors to x-descriptors — on the tree's srcset
+  // attrs so a serialized data-* value containing e.g. "400w" can't corrupt.
+  if (width) {
+    const srcsetNodes = [
+      imgNode,
+      ...(tree.picture?.[CHILDREN_KEY] ?? []).map((child) => child.source),
+    ];
+    for (const node of srcsetNodes) {
+      if (node?.srcset) {
+        node.srcset = node.srcset
+          .replace(`${width}w`, "1x")
+          .replace(`${width * 2}w`, "2x");
+      }
+    }
+  }
+
+  const html = objectToHtml(tree);
 
   // return `<p>${html}</p>`;
   return wrapperTag && html ? `<${wrapperTag}>${html}</${wrapperTag}>` : html;

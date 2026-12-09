@@ -16,7 +16,7 @@ const manifest = new Map();
 // Any input form (cms public path `/_images/x`, fs path `_content/_images/x`,
 // `./_images/x`) normalizes to the CMS-facing `/…` path — the shape stored in
 // entry fields and seen by the preview resolver.
-const manifestKey = (input) => {
+export const manifestKey = (input) => {
   const m = String(input ?? "").match(MEDIA_DIR_RE);
   return m ? `/${m[1].replace(/\\/g, "/")}` : null;
 };

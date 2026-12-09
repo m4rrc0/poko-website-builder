@@ -3,7 +3,7 @@
 // (preview-njk.js imageStub → <img> against manifest/CMS urls). Extracted so
 // the class/attr logic (aspect-ratio-*, object-[…], sizes, loading…) can't
 // diverge between the site and the preview.
-import { removeUndefinedProps } from "../../../utils/objects.js";
+import { removeNullishProps } from "../../../utils/objects.js";
 
 export function prepareImageArgs(args = {}) {
   const {
@@ -43,7 +43,18 @@ export function prepareImageArgs(args = {}) {
     ...opts
   } = args;
 
-  const otherArgs = removeUndefinedProps({
+  // `data-*`/`aria-*` args are <img> attributes (asset metadata, a11y) — not
+  // eleventy-img options; pull them out of `opts` so they emit on the tag.
+  const dataAriaArgs = {};
+  for (const key of Object.keys(opts)) {
+    if (/^(?:data-|aria-)/.test(key)) {
+      dataAriaArgs[key] = opts[key];
+      delete opts[key];
+    }
+  }
+
+  const otherArgs = removeNullishProps({
+    ...dataAriaArgs,
     name,
     height,
     srcset,
@@ -77,10 +88,14 @@ export function prepareImageArgs(args = {}) {
 
   // Attributes destined for the <img> element — merged into
   // htmlOptions.imgAttributes by the build, emitted verbatim by the preview.
-  const computedImgAttributes = removeUndefinedProps({
+  const computedImgAttributes = removeNullishProps({
     ...(imgAttributes || {}),
     "eleventy:ignore": "",
-    alt,
+    // No alt anywhere -> "" (decorative per HTML spec): keeps bare
+    // `{% image %}` calls from hitting eleventy-img's missing-alt throw, and
+    // preserves a nested imgAttributes.alt (the `alt` shorthand alone would
+    // overwrite it with undefined, which removeNullishProps then strips).
+    alt: alt ?? imgAttributes?.alt ?? "",
     title,
     loading,
     decoding,
