@@ -1994,6 +1994,7 @@ export const imageShortcode = {
           required: false,
           hint: "Leave empty for auto; Useful for image optimization when not full width.",
         },
+        commonAttributesField({ withTag: false }),
         {
           name: "advanced",
           label: "Advanced Attributes",
@@ -2002,7 +2003,6 @@ export const imageShortcode = {
           collapsed: true,
           i18n: true,
           fields: [
-            commonAttributesField({ withTag: false }),
             {
               name: "id",
               label: "Id",
@@ -2117,8 +2117,8 @@ export const imageShortcode = {
         ...(alt && { alt }),
         ...(aspectRatio && { aspectRatio }),
         ...(width && { width }),
+        ...(Object.keys(styles).length ? { utilities: styles } : {}),
         advanced: {
-          ...(Object.keys(styles).length ? { utilities: styles } : {}),
           ...(id && { id }),
           ...(title && { title }),
           ...(loading && { loading }),
@@ -2132,10 +2132,8 @@ export const imageShortcode = {
   },
   toBlock: function (data) {
     const { src, attributes } = data;
-    const { alt, aspectRatio, width, advanced } = attributes || {};
+    const { alt, aspectRatio, width, utilities, advanced } = attributes || {};
     const {
-      class: className,
-      utilities,
       id,
       title,
       loading,
@@ -2143,12 +2141,9 @@ export const imageShortcode = {
       objectFit,
       noLqip,
       wrapper,
-      imgAttrs,
     } = advanced || {};
-    const mergedImageClass = [className, classListFromUtilities(utilities)]
-      .filter(Boolean)
-      .join(" ");
-    const rawAttrs = utilities?.attributes ?? imgAttrs;
+    const mergedImageClass = classListFromUtilities(utilities);
+    const rawAttrs = utilities?.attributes;
 
     const attrs = {
       src,
@@ -2163,7 +2158,6 @@ export const imageShortcode = {
       ...(objectFit && { objectFit }),
       ...(noLqip && { noLqip }),
       ...(wrapper && { wrapper }),
-      // ...(imgAttrs && { imgAttrs }),
     };
     const attrsStr = njkAttrsStringFromObj(attrs);
 
@@ -2172,39 +2166,6 @@ export const imageShortcode = {
   // toPreview: function () {
   //   return `<img src="{{src}}" alt="{{alt}}" width="300" />`;
   // },
-};
-
-export const gallery = {
-  id: "gallery",
-  label: "Gallery",
-  icon: "photo_library",
-  trigger: "button",
-  fields: [
-    {
-      name: "images",
-      label: "Images",
-      widget: "image",
-      required: true,
-      multiple: true,
-    },
-  ],
-  pattern:
-    /^{%\s*gallery\s*([^>]*?)\s*%}\s*([\S\s]*?)\s*{%\s*endgallery\s*%}$/ms,
-  fromBlock: function (match) {
-    const inner = match[2] || "";
-    const images = [...inner.matchAll(/{%\s*image\s+([^%]*?)\s*%}/g)]
-      .map((m) => extractAttributes(m[1], ["src"]).extracted.src)
-      .filter(Boolean);
-    return { images };
-  },
-  toBlock: function (data) {
-    const images = (data?.images || [])
-      .filter(Boolean)
-      .map((src) => `{% image src="${src}" %}`)
-      .join("\n");
-
-    return `{% gallery %}\n${images}\n{% endgallery %}`;
-  },
 };
 
 export const embedShortcode = {

@@ -109,3 +109,21 @@ test("empty styles objects emit nothing", () => {
   const out = mod.wrapper.toBlock({ content: "x" });
   assert.match(out, /\{% wrapper tag="div" %\}/);
 });
+
+test("image: styles object sits on attributes, sibling of advanced", () => {
+  const block = `{% image src="x.webp", alt="a", class="squash box", loading="lazy", data-e="1" %}`;
+  const m = block.match(mod.imageShortcode.pattern);
+  const data = mod.imageShortcode.fromBlock(m);
+
+  assert.deepEqual(data.attributes.utilities.spacing, ["squash"]);
+  assert.equal(data.attributes.utilities.class, "box");
+  assert.equal(data.attributes.utilities.attributes, 'data-e="1"');
+  assert.equal(data.attributes.advanced.loading, "lazy");
+  assert.equal(data.attributes.advanced.utilities, undefined);
+
+  const out = mod.imageShortcode.toBlock(data);
+  assert.match(
+    out,
+    /\{% image src="x.webp", alt="a", class="squash box", loading="lazy", data-e="1" %\}/,
+  );
+});
