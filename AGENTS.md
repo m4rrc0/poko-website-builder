@@ -4,6 +4,10 @@ Eleventy 3 SSG engine shipped **unbundled** as an npm package, consumed via the 
 
 Read `CONSTRAINTS.md` before writing code. Do not weaken it to make a change pass.
 
+## Intro
+
+- Always read global rules!
+
 ## Commands
 
 - Engine content dev/build: `npm run dev:content` / `npm run build:content` (`:demo` variants for the demo site)
