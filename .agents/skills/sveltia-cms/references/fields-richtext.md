@@ -10,7 +10,7 @@ The RichText field type provides a rich text editor that supports both Markdown 
 
 **Note for Netlify/Decap CMS users**
 
-For backward compatibility with Netlify/Decap CMS, the [Markdown](https://sveltiacms.app/en/docs/fields/markdown) field type remains available as an alias of the RichText field type. You can use either `richtext` or `markdown` as the `widget` value in your field configuration.
+For backward compatibility with Netlify/Decap CMS, the [Markdown](https://sveltiacms.app/docs/fields/markdown) field type remains available as an alias of the RichText field type. You can use either `richtext` or `markdown` as the `widget` value in your field configuration.
 
 ### User Interface
 
@@ -28,11 +28,11 @@ Links are edited in a floating link editor:
 
 With the `html` [format](#format), both the floating link editor and the dialog offer an “Open in New Tab” option, which adds `target="_blank"` to the link.
 
-Tables can be inserted and edited with the [`table`](#editor-components) editor component, and text can be aligned with the [`align`](#buttons) button in HTML content. Both are disabled by default.
+Tables can be inserted and edited with the [`table`](#editor-components) editor component, and text can be underlined and aligned with the [`underline` and `align`](#buttons) buttons in HTML content. All three are disabled by default.
 
 Local/remote images can be pasted or dropped into the editor to insert them. Note: pasting multiple images is [not supported in Firefox](https://bugzilla.mozilla.org/show_bug.cgi?id=864052).
 
-Pasted text keeps the formatting it was copied with. Text copied from a code editor or a terminal becomes a code block, and Markdown copied as plain text, like `- item`, is inserted as literal text.
+Pasted text keeps the formatting it was copied with, except what the field can’t hold: underlines in a Markdown field, as Markdown has no syntax for them, and task lists without the [`task-list`](#buttons) button, which become bulleted lists. Text copied from a code editor or a terminal becomes a code block, and Markdown copied as plain text, like `- item`, is inserted as literal text.
 
 To paste text as Markdown instead, converting it to formatted content such as a list, use the browser’s shortcut to paste plain text: `Ctrl+Shift+V` (Windows/Linux) or `Command+Shift+V` (macOS). In Safari, use `Command+Option+Shift+V`.
 
@@ -52,16 +52,17 @@ A read-only view of the rich text content, rendered as HTML.
 
 ### Data Type
 
-If the [`format`](#format) option is set to `markdown` (default), the value will be a Markdown string. See the [Data Output](https://sveltiacms.app/en/docs/data-output#markdown-syntax) documentation for details on the Markdown syntax used by Lexical. If it is set to `html`, the value will be an HTML string.
+If the [`format`](#format) option is set to `markdown` (default), the value will be a Markdown string. See the [Data Output](https://sveltiacms.app/docs/data-output#markdown-syntax) documentation for details on the Markdown syntax used by Lexical. If it is set to `html`, the value will be an HTML string.
 
 If the `required` option is set to `false` and the field is left empty, the value will be an empty string.
 
-When using the Markdown format, you need to parse the Markdown string using a Markdown parser in your framework to convert it to HTML for rendering on your website. Some frameworks have built-in support for Markdown, while others may require additional libraries. Please refer to your framework’s documentation on how to handle Markdown content. See also the [how-to](https://sveltiacms.app/en/docs/how-tos#rendering-soft-line-breaks-as-hard-line-breaks-in-markdown) for advice on handling line breaks in Markdown.
+When using the Markdown format, you need to parse the Markdown string using a Markdown parser in your framework to convert it to HTML for rendering on your website. Some frameworks have built-in support for Markdown, while others may require additional libraries. Please refer to your framework’s documentation on how to handle Markdown content. See also the [how-to](https://sveltiacms.app/docs/how-tos#rendering-soft-line-breaks-as-hard-line-breaks-in-markdown) for advice on handling line breaks in Markdown.
 
 When using the HTML format, the value can be rendered on your website as is. Make sure to sanitize it first if untrusted users can edit the content.
 
 The following features are only available with the HTML format, as Markdown has no syntax for them:
 
+- **Underline**: Text can be underlined with the [`underline`](#buttons) button, which is saved as a `<u>` element.
 - **Text alignment**: Paragraphs, headings, block quotes and list items can be aligned to the left, center or right, or justified, with the [`align`](#buttons) button. The alignment is saved as a `style` attribute, like `<p style="text-align: center;">`, which is the only style kept in the HTML.
 - **Link targets**: A link can be set to open in a new tab, which is saved as `target="_blank"`. A link with another target, like `_top`, keeps it unless the option is changed.
 
@@ -72,7 +73,7 @@ The following features are only available with the HTML format, as Markdown has 
 
 ### Options
 
-In addition to the [common field options](https://sveltiacms.app/en/docs/fields#common-options), the RichText field supports the following options:
+In addition to the [common field options](https://sveltiacms.app/docs/fields#common-options), the RichText field supports the following options:
 
 #### Required Options
 
@@ -96,13 +97,13 @@ Also, Sveltia CMS does not support the deprecated camelCase `editorComponents` o
 - **Type**: `string`
 - **Default**: `markdown`
 
-Specifies the data format of the content. Possible values are `markdown` and `html`. This option is not available for the [Markdown](https://sveltiacms.app/en/docs/fields/markdown) field type, which always saves Markdown.
+Specifies the data format of the content. Possible values are `markdown` and `html`. This option is not available for the [Markdown](https://sveltiacms.app/docs/fields/markdown) field type, which always saves Markdown.
 
 With the `html` format, the editor works as follows:
 
 - The `raw` mode shows the HTML source with syntax highlighting. The formatting buttons and editor components are hidden in this mode, as they insert Markdown.
-- Only the [editor components](#editor-components) that support HTML are available. All the built-in components do, so images can be inserted, pasted and dropped as usual, while a [custom component](https://sveltiacms.app/en/docs/api/editor-components#supporting-html) needs the `htmlSelector`, `fromBlockHTML` and `toBlockHTML` properties.
-- The [`align`](#buttons) button and the “Open in New Tab” option of the link editor are available. See [Data Type](#data-type) for details.
+- Only the [editor components](#editor-components) that support HTML are available. All the built-in components do, so images can be inserted, pasted and dropped as usual, while a [custom component](https://sveltiacms.app/docs/api/editor-components#supporting-html) needs the `htmlSelector`, `fromBlockHTML` and `toBlockHTML` properties.
+- The [`underline` and `align`](#buttons) buttons and the “Open in New Tab” option of the link editor are available. See [Data Type](#data-type) for details.
 - HTML containing an element the rich text editor cannot handle, such as `<video>` without a component for it, can only be edited in the `raw` mode.
 - An existing value is kept as is until the content is changed in the rich text mode. Then the editor writes HTML in its own style, such as `<strong>` for `<b>`, and attributes it doesn’t use, such as `class`, are dropped.
 
@@ -129,7 +130,7 @@ Whether the content can span multiple paragraphs and lines. Set it to `false` fo
 
 - The Enter key doesn’t start a new paragraph or line, in both the rich text and `raw` modes.
 - Pasted text is joined into a single line, with a space where each paragraph or line break was.
-- Only the inline formatting [buttons](#buttons) (`bold`, `italic`, `strikethrough`, `code` and `link`) and inline [editor components](#editor-components), such as `image`, are available. Any other button or component listed in the `buttons` or `editor_components` option is ignored, with a warning in the browser console.
+- Only the inline formatting [buttons](#buttons) (`bold`, `italic`, `underline`, `strikethrough`, `code` and `link`) and inline [editor components](#editor-components), such as `image`, are available. Any other button or component listed in the `buttons` or `editor_components` option is ignored, with a warning in the browser console.
 - Horizontal rules and tables in Markdown are kept as plain text.
 - With the `html` [format](#format), the `raw` mode is not available, as the HTML source could hold several paragraphs on one line.
 - An existing value with several paragraphs is kept as is until the content is changed. Then the paragraphs are joined into one.
@@ -157,17 +158,32 @@ The `raw` mode comes with syntax highlighting for Markdown, including the code i
 ##### `buttons`
 
 - **Type**: `array`
-- **Default**: all available buttons except `align` (see below)
+- **Default**: all available buttons except `underline`, `align` and `task-list` (see below)
 
 The button names to display in the editor toolbar.
 
 The following `buttons` are available in the rich text editor toolbar:
 
-- Inline formatting: `bold`, `italic`, `strikethrough`, `code`, `link`
-- Block types: `heading-one`, `heading-two`, `heading-three`, `heading-four`, `heading-five`, `heading-six`, `bulleted-list`, `numbered-list`, `quote`
+- Inline formatting: `bold`, `italic`, `underline`, `strikethrough`, `code`, `link`
+- Block types: `heading-one`, `heading-two`, `heading-three`, `heading-four`, `heading-five`, `heading-six`, `bulleted-list`, `numbered-list`, `task-list`, `quote`
 - Text alignment: `align`
 
-By default, all buttons except `align` are enabled. You can customize the toolbar by specifying the desired buttons in the `buttons` option.
+By default, all buttons except `underline`, `align` and `task-list` are enabled. You can customize the toolbar by specifying the desired buttons in the `buttons` option.
+
+The `underline` button underlines the selected text, which is saved as a `<u>` element. It’s only available with the `html` [format](#format), because Markdown has no syntax for underlines. In a Markdown field, it’s not displayed even if it’s listed.
+
+With the `underline` button enabled, the `Ctrl+U`/`Command+U` keyboard shortcut also underlines text. Without it, the shortcut only removes an existing underline, such as one in pasted text.
+
+The `task-list` button turns the selected paragraphs into a [task list](https://github.github.com/gfm/#task-list-items-extension-), a GitHub Flavored Markdown extension. Each item has a checkbox, which can be checked or unchecked with a click. It’s not enabled by default, because not every Markdown renderer supports task lists. Without it, a task list is shown as a bulleted list whose items start with `[ ]` or `[x]`, and saved as written.
+
+A task list is saved as `- [ ] item` and `- [x] item` in Markdown. With the `html` [format](#format), it’s saved the way GitHub renders it, as a list with disabled checkboxes:
+
+```html
+<ul class="contains-task-list">
+  <li class="task-list-item"><input type="checkbox" disabled="" checked=""> Done</li>
+  <li class="task-list-item"><input type="checkbox" disabled=""> To do</li>
+</ul>
+```
 
 The `align` button shows a menu to align the selected paragraphs, headings, block quotes or list items to the left, center or right, or to justify them. The button shows the current alignment. It’s only available with the `html` [format](#format), because Markdown has no syntax for alignment. In a Markdown field, it’s not displayed even if it’s listed. See the [example](#text-alignment-in-html) below.
 
@@ -186,7 +202,7 @@ These edits can be undone with the browser’s standard undo command, just like 
 ##### `editor_components`
 
 - **Type**: `array`
-- **Default**: `[code-block, image]` plus the names of all the registered [custom components](https://sveltiacms.app/en/docs/api/editor-components). The `table` and `hr` components are not included.
+- **Default**: `[code-block, image]` plus the names of all the registered [custom components](https://sveltiacms.app/docs/api/editor-components). The `table` and `hr` components are not included.
 
 The editor component names to include in the rich text editor.
 
@@ -195,7 +211,7 @@ Editor components are custom blocks that can be inserted into the content. Svelt
 Sveltia CMS includes the following built-in editor components for the RichText field:
 
 - `code-block`: Allows users to insert and format code blocks with syntax highlighting.
-- `image`: Enables users to add images to their content, with support for uploading and selecting images from the media storage. The image can be linked or unlinked based on the `linked_images` option.
+- `image`: Enables users to add images to their content, with support for uploading and selecting images from the media storage. The image can be linked or unlinked based on the `linked_images` option, and it can have a caption unless `captioned_images` is `false`. See [Image Captions](#image-captions) below for details.
 - `table`: Allows users to insert and edit tables. See [Tables](#tables) below for details.
 - `hr`: Allows users to insert a horizontal rule (thematic break), saved as `***` in Markdown or `<hr>` in HTML. A horizontal rule can be selected with a click and removed with the Backspace or Delete key.
 
@@ -203,15 +219,33 @@ The `code-block` and `image` components are enabled by default. You can disable 
 
 Editor components, including custom ones, can also be inserted in `raw` mode. Clicking a component button or menu item inserts the component’s Markdown at the cursor, like `![]()` for an image, so users can fill in the values directly in the text. This is not available with the `html` [format](#format).
 
-With the `html` format, the built-in `image` component is saved as an `<img>` element, wrapped with an `<a>` element if it’s linked, and custom components need to [support HTML](https://sveltiacms.app/en/docs/api/editor-components#supporting-html) to be available.
+With the `html` format, the built-in `image` component is saved as an `<img>` element. It’s wrapped with an `<a>` element if it’s linked, and placed in a `<figure>` element along with a `<figcaption>` element if it has a caption. Custom components need to [support HTML](https://sveltiacms.app/docs/api/editor-components#supporting-html) to be available.
 
 **Multiple Images**
 
-The built-in `image` component is designed for single-file selection. There is no option for selecting multiple images because there is no standard Markdown syntax for it. To enable multiple images, use a custom component to achieve the desired output, as shown in [this example](https://sveltiacms.app/en/docs/api/editor-components#multiple-images-with-caption).
+The built-in `image` component is designed for single-file selection. There is no option for selecting multiple images because there is no standard Markdown syntax for it. To enable multiple images, use a custom component to achieve the desired output, as shown in [this example](https://sveltiacms.app/docs/api/editor-components#multiple-images-with-caption).
 
 **Note for Netlify/Decap CMS users**
 
 Unlike Netlify/Decap CMS, the `code-block` component in Sveltia CMS is implemented as a block type. Users can insert it using the block type selector rather than the insert button. Also, the `image` component is displayed as a separate button in the toolbar for easier access.
+
+###### Image Captions
+
+The built-in `image` component has an optional Caption field, in addition to Source, Alt Text, Title and, unless `linked_images` is `false`, Link. The caption is written as HTML, so it can contain links and text formatting.
+
+Markdown has no syntax for a caption, so an image with a caption is saved as an HTML `<figure>` element on a single line:
+
+```html
+<figure><img src="/uploads/dome.jpg" alt="The dome"><figcaption>Photo by <a href="https://example.com/jane">Jane Doe</a></figcaption></figure>
+```
+
+A linked image is wrapped with an `<a>` element within the `<figure>` element. Without a caption, the image is saved in the usual Markdown syntax, e.g. `![The dome](/uploads/dome.jpg)`.
+
+A `<figure>` element is loaded as the component when it’s on a single line, its attributes use double quotes, and it holds nothing but an image, optionally linked, followed by a `<figcaption>` element. Any other `<figure>` element is kept as HTML.
+
+When a [stock photo](https://sveltiacms.app/docs/integrations/stock-photos#photo-credits) is selected for the component, its credit can be inserted into the caption with a click.
+
+If your framework or theme doesn’t support the `<figure>` element in Markdown, or you don’t want editors to write HTML, set the [`captioned_images`](#captioned-images) option to `false` to remove the Caption field.
 
 ###### Tables
 
@@ -230,11 +264,11 @@ A Markdown table has some limitations:
 - It always has a single header row on top. When a row is inserted above the header row, or the header row is deleted, the first row becomes the header row.
 - A cell can only have inline content, so the block type selector, horizontal rules and block-level editor components are not available in a cell.
 
-Inline components can be inserted into a cell and are kept when the table is saved. These include the built-in `image` component and [custom components](https://sveltiacms.app/en/docs/api/editor-components) whose `pattern` matches a single line. A pipe (`|`) in their Markdown is escaped as `\|` so it doesn’t end the cell.
+Inline components can be inserted into a cell and are kept when the table is saved. These include the built-in `image` component and [custom components](https://sveltiacms.app/docs/api/editor-components) whose `pattern` matches a single line. A pipe (`|`) in their Markdown is escaped as `\|` so it doesn’t end the cell.
 
 Merged cells and cell background colors are not supported. Tables can be read from Markdown and HTML even without the `table` component, but they can only be edited cell by cell then.
 
-Developers can create [custom editor components](https://sveltiacms.app/en/docs/api/editor-components) to extend the functionality of the rich text editor. Custom components can be registered globally in Sveltia CMS.
+Developers can create [custom editor components](https://sveltiacms.app/docs/api/editor-components) to extend the functionality of the rich text editor. Custom components can be registered globally in Sveltia CMS.
 
 ##### `allow_nested_components`
 
@@ -257,6 +291,13 @@ When nesting a component inside itself (enabled with `allow_nested_components: t
 - **Default**: `true`
 
 Whether to allow linking images in the editor. When set to `true`, users can add links to images. When set to `false`, images will be inserted without links.
+
+##### `captioned_images`
+
+- **Type**: `boolean`
+- **Default**: `true`
+
+Whether the built-in `image` component has a Caption field. When set to `true`, users can add a caption to an image, which is saved as an HTML `<figure>` element. See [Image Captions](#image-captions) for details. When set to `false`, the Caption field is removed, and a `<figure>` element is no longer loaded as an image component. It’s kept as HTML in Markdown, while with the [`html` format](#format), a value containing one can only be edited in the `raw` mode.
 
 ##### `use_emoji_autocomplete`
 
@@ -283,13 +324,13 @@ Whether to sanitize the preview content to prevent [cross-site scripting](https:
 
 **Security Risk**
 
-Setting the `sanitize_preview` option to `false` can expose your CMS to XSS vulnerabilities if untrusted users have access to the CMS, especially when using [Open Authoring](https://sveltiacms.app/en/docs/workflows/open). Malicious users could inject harmful scripts into the content, which would then be executed in the browsers of anyone viewing the preview.
+Setting the `sanitize_preview` option to `false` can expose your CMS to XSS vulnerabilities if untrusted users have access to the CMS, especially when using [Open Authoring](https://sveltiacms.app/docs/workflows/open). Malicious users could inject harmful scripts into the content, which would then be executed in the browsers of anyone viewing the preview. With Open Authoring, that includes maintainers [reviewing a contribution](https://sveltiacms.app/docs/workflows/open#reviewing-in-sveltia-cms) from their Editorial Workflow board, whose sign-in has write access to the repository.
 
 We recommend keeping this option enabled unless disabling it fixes a broken preview and you fully trust all users of your CMS or you’re the sole user.
 
 ### Global Field Defaults
 
-You can define default options for all RichText and [Markdown](https://sveltiacms.app/en/docs/fields/markdown) fields globally using the `field_defaults.richtext` option at the root of your CMS configuration. This allows you to set common configurations for all RichText and Markdown fields in your CMS without having to specify them in each field definition.
+You can define default options for all RichText and [Markdown](https://sveltiacms.app/docs/fields/markdown) fields globally using the `field_defaults.richtext` option at the root of your CMS configuration. This allows you to set common configurations for all RichText and Markdown fields in your CMS without having to specify them in each field definition.
 
 The following options can be defined globally:
 
@@ -302,13 +343,14 @@ The following options can be defined globally:
 - `editor_components`
 - `allow_nested_components`
 - `linked_images`
+- `captioned_images`
 - `use_emoji_autocomplete`
 - `use_markdown_shortcuts`
 - `sanitize_preview`
 
 The following example configures all RichText and Markdown fields to use `minimal: true`, disables Markdown shortcuts and enables only the `bold`, `italic` and `link` buttons by default.
 
-```yaml [YAML]
+```yaml YAML
 field_defaults:
   richtext:
     minimal: true
@@ -316,14 +358,14 @@ field_defaults:
     buttons: [bold, italic, link]
 ```
 
-```toml [TOML]
+```toml TOML
 [field_defaults.richtext]
 minimal = true
 use_markdown_shortcuts = false
 buttons = ["bold", "italic", "link"]
 ```
 
-```json [JSON]
+```json JSON
 {
   "field_defaults": {
     "richtext": {
@@ -335,7 +377,7 @@ buttons = ["bold", "italic", "link"]
 }
 ```
 
-```js [JavaScript]
+```js JavaScript
 {
   field_defaults: {
     richtext: {
@@ -353,20 +395,20 @@ buttons = ["bold", "italic", "link"]
 
 This example shows a basic Markdown editor with default settings.
 
-```yaml [YAML]
+```yaml YAML
 - name: body
   label: Body
   widget: richtext
 ```
 
-```toml [TOML]
+```toml TOML
 [[fields]]
 name = "body"
 label = "Body"
 widget = "richtext"
 ```
 
-```json [JSON]
+```json JSON
 {
   "name": "body",
   "label": "Body",
@@ -374,7 +416,7 @@ widget = "richtext"
 }
 ```
 
-```js [JavaScript]
+```js JavaScript
 {
   name: "body",
   label: "Body",
@@ -386,14 +428,14 @@ widget = "richtext"
 
 This example shows a rich text editor that saves content in HTML format.
 
-```yaml [YAML]
+```yaml YAML
 - name: body
   label: Body
   widget: richtext
   format: html
 ```
 
-```toml [TOML]
+```toml TOML
 [[fields]]
 name = "body"
 label = "Body"
@@ -401,7 +443,7 @@ widget = "richtext"
 format = "html"
 ```
 
-```json [JSON]
+```json JSON
 {
   "name": "body",
   "label": "Body",
@@ -410,7 +452,7 @@ format = "html"
 }
 ```
 
-```js [JavaScript]
+```js JavaScript
 {
   name: "body",
   label: "Body",
@@ -423,7 +465,7 @@ format = "html"
 
 This example shows a minimal Markdown editor with only bold, italic and link buttons.
 
-```yaml [YAML]
+```yaml YAML
 - name: content
   label: Content
   widget: richtext
@@ -432,7 +474,7 @@ This example shows a minimal Markdown editor with only bold, italic and link but
   buttons: [bold, italic, link]
 ```
 
-```toml [TOML]
+```toml TOML
 [[fields]]
 name = "content"
 label = "Content"
@@ -442,7 +484,7 @@ minimal = true
 buttons = ["bold", "italic", "link"]
 ```
 
-```json [JSON]
+```json JSON
 {
   "name": "content",
   "label": "Content",
@@ -453,7 +495,7 @@ buttons = ["bold", "italic", "link"]
 }
 ```
 
-```js [JavaScript]
+```js JavaScript
 {
   name: "content",
   label: "Content",
@@ -468,7 +510,7 @@ buttons = ["bold", "italic", "link"]
 
 This example shows a title field that allows bold and italic text and links, but no paragraph or line breaks. The empty `editor_components` list turns off the editor components, including `image`.
 
-```yaml [YAML]
+```yaml YAML
 - name: title
   label: Title
   widget: richtext
@@ -477,7 +519,7 @@ This example shows a title field that allows bold and italic text and links, but
   editor_components: []
 ```
 
-```toml [TOML]
+```toml TOML
 [[fields]]
 name = "title"
 label = "Title"
@@ -487,7 +529,7 @@ buttons = ["bold", "italic", "link"]
 editor_components = []
 ```
 
-```json [JSON]
+```json JSON
 {
   "name": "title",
   "label": "Title",
@@ -498,7 +540,7 @@ editor_components = []
 }
 ```
 
-```js [JavaScript]
+```js JavaScript
 {
   name: "title",
   label: "Title",
@@ -513,14 +555,14 @@ editor_components = []
 
 This example shows how to disable the `code-block` editor component.
 
-```yaml [YAML]
+```yaml YAML
 - name: content
   label: Content
   widget: richtext
   editor_components: [image]
 ```
 
-```toml [TOML]
+```toml TOML
 [[fields]]
 name = "content"
 label = "Content"
@@ -528,7 +570,7 @@ widget = "richtext"
 editor_components = ["image"]
 ```
 
-```json [JSON]
+```json JSON
 {
   "name": "content",
   "label": "Content",
@@ -537,7 +579,7 @@ editor_components = ["image"]
 }
 ```
 
-```js [JavaScript]
+```js JavaScript
 {
   name: "content",
   label: "Content",
@@ -550,14 +592,14 @@ editor_components = ["image"]
 
 This example enables the `table` and `hr` editor components along with the default ones.
 
-```yaml [YAML]
+```yaml YAML
 - name: content
   label: Content
   widget: richtext
   editor_components: [code-block, image, table, hr]
 ```
 
-```toml [TOML]
+```toml TOML
 [[fields]]
 name = "content"
 label = "Content"
@@ -565,7 +607,7 @@ widget = "richtext"
 editor_components = ["code-block", "image", "table", "hr"]
 ```
 
-```json [JSON]
+```json JSON
 {
   "name": "content",
   "label": "Content",
@@ -574,7 +616,7 @@ editor_components = ["code-block", "image", "table", "hr"]
 }
 ```
 
-```js [JavaScript]
+```js JavaScript
 {
   name: "content",
   label: "Content",
@@ -587,7 +629,7 @@ editor_components = ["code-block", "image", "table", "hr"]
 
 This example enables the `align` button in an HTML field, along with a few other buttons.
 
-```yaml [YAML]
+```yaml YAML
 - name: content
   label: Content
   widget: richtext
@@ -595,7 +637,7 @@ This example enables the `align` button in an HTML field, along with a few other
   buttons: [bold, italic, link, heading-two, bulleted-list, align]
 ```
 
-```toml [TOML]
+```toml TOML
 [[fields]]
 name = "content"
 label = "Content"
@@ -604,7 +646,7 @@ format = "html"
 buttons = ["bold", "italic", "link", "heading-two", "bulleted-list", "align"]
 ```
 
-```json [JSON]
+```json JSON
 {
   "name": "content",
   "label": "Content",
@@ -614,7 +656,7 @@ buttons = ["bold", "italic", "link", "heading-two", "bulleted-list", "align"]
 }
 ```
 
-```js [JavaScript]
+```js JavaScript
 {
   name: "content",
   label: "Content",
@@ -624,7 +666,7 @@ buttons = ["bold", "italic", "link", "heading-two", "bulleted-list", "align"]
 }
 ```
 
-Source: https://sveltiacms.app/en/docs/fields/richtext
+Source: https://sveltiacms.app/docs/fields/richtext
 
 ---
 
@@ -632,13 +674,11 @@ Source: https://sveltiacms.app/en/docs/fields/richtext
 
 The Markdown field type is an alias of the RichText field type, available for backward compatibility with Netlify/Decap CMS. It provides a rich text editor that allows content editors to create and format content using Markdown syntax.
 
-<!-- The Markdown field type is a variant of the RichText field type that is specifically designed to handle content formatted in Markdown syntax. It provides a rich text editor that allows content editors to create and format content using Markdown syntax. -->
-
 The `widget` property for this field type is `markdown`.
 
-See the [RichText field documentation](https://sveltiacms.app/en/docs/fields/richtext) for details on the UI, data type and available options.
+See the [RichText field documentation](https://sveltiacms.app/docs/fields/richtext) for details on the UI, data type and available options.
 
-Note that the [`format`](https://sveltiacms.app/en/docs/fields/richtext#format) option is not available for the Markdown field type since it is fixed to `markdown`. Use the RichText field type to save HTML.
+Note that the [`format`](https://sveltiacms.app/docs/fields/richtext#format) option is not available for the Markdown field type since it is fixed to `markdown`. Use the RichText field type to save HTML.
 
 ### Examples
 
@@ -646,20 +686,20 @@ Note that the [`format`](https://sveltiacms.app/en/docs/fields/richtext#format) 
 
 This example shows a basic Markdown editor with default settings.
 
-```yaml [YAML]
+```yaml YAML
 - name: body
   label: Body
   widget: markdown
 ```
 
-```toml [TOML]
+```toml TOML
 [[fields]]
 name = "body"
 label = "Body"
 widget = "markdown"
 ```
 
-```json [JSON]
+```json JSON
 {
   "name": "body",
   "label": "Body",
@@ -667,7 +707,7 @@ widget = "markdown"
 }
 ```
 
-```js [JavaScript]
+```js JavaScript
 {
   name: 'body',
   label: 'Body',
@@ -677,7 +717,7 @@ widget = "markdown"
 
 Output example:
 
-```markdown [Markdown]
+```markdown Markdown
 # Welcome to the Markdown Field
 
 This is a sample paragraph in **Markdown** format.
@@ -686,7 +726,7 @@ This is a sample paragraph in **Markdown** format.
 - Item 2
 ```
 
-```yaml [YAML]
+```yaml YAML
 body: |
   # Welcome to the Markdown Field
 
@@ -696,7 +736,7 @@ body: |
   - Item 2
 ```
 
-```toml [TOML]
+```toml TOML
 body = """
 # Welcome to the Markdown Field
 
@@ -707,15 +747,15 @@ This is a sample paragraph in **Markdown** format.
 """
 ```
 
-```json [JSON]
+```json JSON
 {
   "body": "# Welcome to the Markdown Field\n\nThis is a sample paragraph in **Markdown** format.\n\n- Item 1\n- Item 2\n"
 }
 ```
 
-We have included a Markdown example output along with YAML, TOML and JSON representations because a field named `body` with the Markdown field type would be stored outside of the front matter in a Markdown file. If the name of the field were different, the content would be stored in the front matter instead. This behavior can be configured using the [`body_field` option](https://sveltiacms.app/en/docs/collections/entries/formats#body-field-for-front-matter-formats) for collections and collection files.
+We have included a Markdown example output along with YAML, TOML and JSON representations because a field named `body` with the Markdown field type would be stored outside of the front matter in a Markdown file. If the name of the field were different, the content would be stored in the front matter instead. This behavior can be configured using the [`body_field` option](https://sveltiacms.app/docs/collections/entries/formats#body-field-for-front-matter-formats) for collections and collection files.
 
-Source: https://sveltiacms.app/en/docs/fields/markdown
+Source: https://sveltiacms.app/docs/fields/markdown
 
 ---
 
@@ -727,7 +767,7 @@ The Code field type provides a code editor with syntax highlighting for various 
 
 #### Editor
 
-A [Lexical](https://lexical.dev/)-based code editor with syntax highlighting and line numbers.
+A [Lexical](https://lexical.dev/)-based code editor with syntax highlighting and line numbers. The highlighting comes from Lexical’s [Shiki](https://shiki.style/) integration, which supports [more than 240 languages](https://shiki.style/languages). Users can pick the language from a dropdown list, unless the [`allow_language_selection`](#allow-language-selection) option is `false`.
 
 **Breaking change from Netlify/Decap CMS**
 
@@ -756,7 +796,7 @@ If the `output_code_only` option is set to `true`, the data type will be a strin
 
 ### Options
 
-In addition to the [common field options](https://sveltiacms.app/en/docs/fields#common-options), the Code field supports the following options:
+In addition to the [common field options](https://sveltiacms.app/docs/fields#common-options), the Code field supports the following options:
 
 #### Required Options
 
@@ -826,20 +866,20 @@ The default programming language for the code editor. See the [list of supported
 
 The simplest configuration of a Code field:
 
-```yaml [YAML]
+```yaml YAML
 - widget: code
   label: Code Snippet
   name: code_snippet
 ```
 
-```toml [TOML]
+```toml TOML
 [[fields]]
 name = "code_snippet"
 label = "Code Snippet"
 widget = "code"
 ```
 
-```json [JSON]
+```json JSON
 {
   "name": "code_snippet",
   "label": "Code Snippet",
@@ -847,7 +887,7 @@ widget = "code"
 }
 ```
 
-```js [JavaScript]
+```js JavaScript
 {
   name: "code_snippet",
   label: "Code Snippet",
@@ -857,7 +897,7 @@ widget = "code"
 
 Output example:
 
-```yaml [YAML]
+```yaml YAML
 code_snippet:
   code: |
     function greet() {
@@ -866,7 +906,7 @@ code_snippet:
   lang: js
 ```
 
-```toml [TOML]
+```toml TOML
 [code_snippet]
 code = """function greet() {
   console.log("Hello, World!");
@@ -874,7 +914,7 @@ code = """function greet() {
 lang = "js"
 ```
 
-```json [JSON]
+```json JSON
 {
   "code_snippet": {
     "code": "function greet() {\n  console.log(\"Hello, World!\");\n}",
@@ -887,14 +927,14 @@ lang = "js"
 
 This example configures the field to output only the code as a string:
 
-```yaml [YAML]
+```yaml YAML
 - widget: code
   label: Code Only
   name: code_only
   output_code_only: true
 ```
 
-```toml [TOML]
+```toml TOML
 [[fields]]
 name = "code_only"
 label = "Code Only"
@@ -902,7 +942,7 @@ widget = "code"
 output_code_only = true
 ```
 
-```json [JSON]
+```json JSON
 {
   "name": "code_only",
   "label": "Code Only",
@@ -911,7 +951,7 @@ output_code_only = true
 }
 ```
 
-```js [JavaScript]
+```js JavaScript
 {
   name: "code_only",
   label: "Code Only",
@@ -922,20 +962,20 @@ output_code_only = true
 
 Output example:
 
-```yaml [YAML]
+```yaml YAML
 code_only: |
   function greet() {
     console.log("Hello, World!");
   }
 ```
 
-```toml [TOML]
+```toml TOML
 code_only = """function greet() {
   console.log("Hello, World!");
 }"""
 ```
 
-```json [JSON]
+```json JSON
 {
   "code_only": "function greet() {\n  console.log(\"Hello, World!\");\n}"
 }
@@ -945,7 +985,7 @@ code_only = """function greet() {
 
 This example customizes the keys used in the data object and sets a default value, with language selection disabled:
 
-```yaml [YAML]
+```yaml YAML
 - widget: code
   label: Custom Code
   name: custom_code
@@ -958,7 +998,7 @@ This example customizes the keys used in the data object and sets a default valu
     language: js
 ```
 
-```toml [TOML]
+```toml TOML
 [[fields]]
 name = "custom_code"
 label = "Custom Code"
@@ -972,7 +1012,7 @@ source_code = "console.log('Hello, World!');"
 language = "js"
 ```
 
-```json [JSON]
+```json JSON
 {
   "name": "custom_code",
   "label": "Custom Code",
@@ -989,7 +1029,7 @@ language = "js"
 }
 ```
 
-```js [JavaScript]
+```js JavaScript
 {
   name: "custom_code",
   label: "Custom Code",
@@ -1008,19 +1048,19 @@ language = "js"
 
 Output example:
 
-```yaml [YAML]
+```yaml YAML
 custom_code:
   source_code: "console.log('Hello, World!');"
   language: js
 ```
 
-```toml [TOML]
+```toml TOML
 [custom_code]
 source_code = "console.log('Hello, World!');"
 language = "js"
 ```
 
-```json [JSON]
+```json JSON
 {
   "custom_code": {
     "source_code": "console.log('Hello, World!');",
@@ -1029,4 +1069,4 @@ language = "js"
 }
 ```
 
-Source: https://sveltiacms.app/en/docs/fields/code
+Source: https://sveltiacms.app/docs/fields/code
