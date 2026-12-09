@@ -71,3 +71,11 @@ test("prepareImageArgs drops nullish attribute args", () => {
   assert.equal(imgAttributes.title, undefined);
   assert.equal(imgAttributes["data-license-name"], "ok");
 });
+
+test("wrapper arg picks the wrap tag", () => {
+  assert.equal(
+    prepareImageArgs({ src: "/_images/x.webp", wrapper: "figure" }).wrapperTag,
+    "figure",
+  );
+  assert.equal(prepareImageArgs({ src: "/_images/x.webp" }).wrapperTag, "");
+});

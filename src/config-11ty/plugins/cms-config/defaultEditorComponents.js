@@ -607,8 +607,15 @@ const GALLERY_LAYOUT_KEYS = [
   "noBar",
 ];
 // Per-image `{% image %}` kwargs emitted/shared via the gallery's
-// `imageOptions` field (subset of the image component's args).
-const GALLERY_IMAGE_KEYS = ["aspectRatio", "width", "loading", "objectFit"];
+// `imageOptions` field (subset of the image component's args). `wrapper`
+// wraps that image itself, so `_gallery`'s item wrap leaves it alone.
+const GALLERY_IMAGE_KEYS = [
+  "aspectRatio",
+  "width",
+  "loading",
+  "objectFit",
+  "wrapper",
+];
 
 /**
  * Parse a `{% twoColumns %}...{% endtwoColumns %}` block into structured data.
@@ -2280,6 +2287,13 @@ export const gallery = {
           required: false,
           hint: "How the image fits its box (CSS object-fit); default is cover.",
         },
+        {
+          name: "wrapper",
+          label: "Wrapper",
+          widget: "string",
+          required: false,
+          hint: "HTML tag wrapping every image; leave empty for the gallery default (div).",
+        },
       ],
     },
   ],
@@ -2320,13 +2334,14 @@ export const gallery = {
       layoutOptions: data?.layoutOptions,
     });
     const imgOptsStr = njkAttrsStringFromObj(data?.imageOptions || {});
-    // wrapper="div": layout partials style direct `> *` children — the image
-    // output must sit inside a block-level element.
+    // Bare image tags: `_gallery` wraps each item in `galleryItemWrapper`
+    // ("div" by default) at render; an explicit imageOptions.wrapper is
+    // emitted here per-tag and self-wraps instead.
     const images = (data?.images || [])
       .filter(Boolean)
       .map(
         (src) =>
-          `{% image src="${src}", wrapper="div"${imgOptsStr ? `, ${imgOptsStr}` : ""} %}`,
+          `{% image src="${src}"${imgOptsStr ? `, ${imgOptsStr}` : ""} %}`,
       )
       .join("\n");
 
@@ -2347,9 +2362,13 @@ export const gallery = {
       .filter(Boolean)
       .join(" ");
     const gap = data?.layoutOptions?.gap;
+    const wrapTag = data?.imageOptions?.wrapper || "div";
     const imgs = (data?.images || [])
       .filter(Boolean)
-      .map((src) => `<div><img src="${src}" alt="" loading="lazy"></div>`)
+      .map(
+        (src) =>
+          `<${wrapTag}><img src="${src}" alt="" loading="lazy"></${wrapTag}>`,
+      )
       .join("\n");
 
     return `<div class="${cls}"${gap ? ` style="--gap: ${gap};"` : ""}>\n${imgs}\n</div>`;
