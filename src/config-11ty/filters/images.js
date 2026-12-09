@@ -21,9 +21,8 @@ export async function ogImageSrc(input, eleventyConfig) {
   const stats = await Image(src, ogOptions);
   // recordImageStats(input, stats);
   const imgMatch = stats.png?.[0] || stats.jpeg?.[0];
-  const url = imgMatch?.url ? `${BASE_URL}${imgMatch.url}` : null;
 
-  return { url, stats };
+  return imgMatch?.url ? `${BASE_URL}${imgMatch.url}` : null;
 }
 
 export async function image(input, localOptsRaw = {}) {
