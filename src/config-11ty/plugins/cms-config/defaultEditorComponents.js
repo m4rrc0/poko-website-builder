@@ -590,6 +590,25 @@ const COLLECTION_LAYOUT_KEYS = [
   "height",
   "noBar",
 ];
+// Union of all layout keys supported by the gallery component (flow +
+// twoColumns + grid + reel families).
+const GALLERY_LAYOUT_KEYS = [
+  "type",
+  "gap",
+  "widthWrap",
+  "columns",
+  "widthColumnMin",
+  "widthColumnMax",
+  "fixedSide",
+  "widthFixed",
+  "widthFluidMin",
+  "itemWidth",
+  "height",
+  "noBar",
+];
+// Per-image `{% image %}` kwargs emitted/shared via the gallery's
+// `imageOptions` field (subset of the image component's args).
+const GALLERY_IMAGE_KEYS = ["aspectRatio", "width", "loading", "objectFit"];
 
 /**
  * Parse a `{% twoColumns %}...{% endtwoColumns %}` block into structured data.
@@ -2166,6 +2185,175 @@ export const imageShortcode = {
   // toPreview: function () {
   //   return `<img src="{{src}}" alt="{{alt}}" width="300" />`;
   // },
+};
+
+export const gallery = {
+  id: "gallery",
+  label: "Gallery",
+  icon: "photo_library",
+  trigger: "button",
+  fields: [
+    {
+      name: "images",
+      label: "Images",
+      widget: "image",
+      required: true,
+      multiple: true,
+    },
+    utilitiesField,
+    {
+      name: "layoutOptions",
+      label: "Layout Options",
+      hint: "Manually select a layout and related options",
+      widget: "object",
+      required: false,
+      collapsed: true,
+      i18n: true,
+      types: [
+        layoutTypeFlow,
+        layoutTypeSwitcher,
+        layoutTypeFixedFluid,
+        layoutTypeGridFluid,
+        layoutTypeCluster,
+        layoutTypeFauxMasonry,
+        layoutTypeReel,
+        layoutTypeNone,
+      ],
+    },
+    {
+      name: "imageOptions",
+      label: "Image Options",
+      hint: "Applied to every image in the gallery.",
+      widget: "object",
+      required: false,
+      collapsed: true,
+      i18n: true,
+      fields: [
+        {
+          name: "aspectRatio",
+          label: "Aspect Ratio",
+          widget: "select-other",
+          options: [
+            { label: "Square (1)", value: "1" },
+            { label: "Landscape (4/3)", value: "4/3" },
+            { label: "Portrait (3/4)", value: "3/4" },
+            { label: "Widescreen (16/9)", value: "16/9" },
+            { label: "Ultrawide (18/5)", value: "18/5" },
+            { label: "Golden (1.6180/1)", value: "1.6180/1" },
+          ],
+          other_widget: "string",
+          hint: "Width / Height — pick a preset or 'Other' to enter a custom ratio (e.g. 1.78, 2.39, 21/9).",
+          required: false,
+        },
+        {
+          name: "width",
+          label: "Width (px)",
+          widget: "number",
+          value_type: "int",
+          required: false,
+          hint: "Leave empty for auto; Useful for image optimization when not full width.",
+        },
+        {
+          name: "loading",
+          label: "Loading",
+          widget: "select",
+          options: [
+            { value: "", label: "Default" },
+            { value: "lazy", label: "Lazy" },
+            { value: "eager", label: "Eager" },
+          ],
+          required: false,
+          hint: "Select 'Eager' for images that are visible in the initial viewport;",
+        },
+        {
+          name: "objectFit",
+          label: "Object Fit",
+          widget: "select",
+          options: [
+            { value: "", label: "Default (cover)" },
+            { value: "cover", label: "Cover" },
+            { value: "contain", label: "Contain" },
+            { value: "fill", label: "Fill" },
+            { value: "scale-down", label: "Scale Down" },
+            { value: "none", label: "None" },
+          ],
+          required: false,
+          hint: "How the image fits its box (CSS object-fit); default is cover.",
+        },
+      ],
+    },
+  ],
+  pattern:
+    /^{%\s*gallery\s*([^>]*?)\s*%}\s*([\S\s]*?)\s*{%\s*endgallery\s*%}$/ms,
+  fromBlock: function (match) {
+    const { utilities, layoutOptions } = parseLayoutAttrs(
+      match[1],
+      GALLERY_LAYOUT_KEYS,
+    );
+    const imageTags = [
+      ...(match[2] || "").matchAll(/{%\s*image\s+([^%]*?)\s*%}/g),
+    ];
+    const images = [];
+    let imageOptions;
+    for (const m of imageTags) {
+      const { extracted } = extractAttributes(m[1], [
+        "src",
+        ...GALLERY_IMAGE_KEYS,
+      ]);
+      const { src, ...opts } = extracted;
+      if (src) images.push(src);
+      // Shared options: first tag carrying any of them wins — hand-edited
+      // per-image values collapse to the shared set on re-save.
+      if (!imageOptions && Object.keys(opts).length) imageOptions = opts;
+    }
+
+    return {
+      images,
+      ...(utilities ? { utilities } : {}),
+      layoutOptions,
+      ...(imageOptions ? { imageOptions } : {}),
+    };
+  },
+  toBlock: function (data) {
+    const galleryAttrs = buildLayoutAttrsString({
+      utilities: data?.utilities,
+      layoutOptions: data?.layoutOptions,
+    });
+    const imgOptsStr = njkAttrsStringFromObj(data?.imageOptions || {});
+    // wrapper="div": layout partials style direct `> *` children — the image
+    // output must sit inside a block-level element.
+    const images = (data?.images || [])
+      .filter(Boolean)
+      .map(
+        (src) =>
+          `{% image src="${src}", wrapper="div"${imgOptsStr ? `, ${imgOptsStr}` : ""} %}`,
+      )
+      .join("\n");
+
+    return `{% gallery${galleryAttrs ? ` ${galleryAttrs}` : ""} %}\n${images}\n{% endgallery %}`;
+  },
+  // Editor-card preview: approximates the `_gallery` partial output — the
+  // layout `type` is emitted as its CSS class (fixedFluid → fixed-fluid)
+  // alongside `gallery`, with `gap` as the shared layout var. `src`s stay
+  // CMS storage paths; the preview's media pass resolves them.
+  toPreview: function (data) {
+    const typeRaw = data?.layoutOptions?.type;
+    const type = typeRaw === "fixedFluid" ? "fixed-fluid" : typeRaw;
+    const cls = [
+      "gallery",
+      type && type !== "layout-none" ? type : "",
+      data?.utilities?.class,
+    ]
+      .filter(Boolean)
+      .join(" ");
+    const gap = data?.layoutOptions?.gap;
+    const imgs = (data?.images || [])
+      .filter(Boolean)
+      .map((src) => `<div><img src="${src}" alt="" loading="lazy"></div>`)
+      .join("\n");
+
+    return `<div class="${cls}"${gap ? ` style="--gap: ${gap};"` : ""}>\n${imgs}\n</div>`;
+  },
 };
 
 export const embedShortcode = {
