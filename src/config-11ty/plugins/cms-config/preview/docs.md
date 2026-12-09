@@ -106,7 +106,7 @@ Owns `previewState`, the monotonic `jobSeq` supersede guard, and the two-phase p
 
 ### 2.4 `preview-njk.js` — nunjucks env (bundled)
 
-MapLoader over generated sources; `singleTag`/`pairedTag` extension builders; partial dispatch (`partial`/`component`/`htmlPartial` + wrappers); `{% section %}`, `renderFile`, `renderTemplate`/`renderContent`; **shared handlers** for section/collection/sections partial tags (`partialShortcodes/handlers.js`); real component shortcodes (link/button/embed/gallery/n/br); stubs (image via real arg-prep, icon via bundled map→unpkg, fetchFile/getBundle/css/js); real filters + `njkFilterNames` passthrough stubs.
+MapLoader over generated sources; `singleTag`/`pairedTag` extension builders; partial dispatch (`partial`/`component`/`htmlPartial` + wrappers); `{% section %}`, `renderFile`, `renderTemplate`/`renderContent`; **shared handlers** for section/collection/sections partial tags (`partialShortcodes/handlers.js`); real component shortcodes (link/button/embed/n/br); stubs (image via real arg-prep, icon via bundled map→unpkg, fetchFile/getBundle/css/js); real filters + `njkFilterNames` passthrough stubs.
 
 ### 2.5 `preview-md.js` — markdown-it (bundled)
 

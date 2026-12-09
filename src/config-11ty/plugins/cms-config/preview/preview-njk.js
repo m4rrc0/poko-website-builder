@@ -31,7 +31,6 @@ import {
   buttonPaired,
 } from "../../../shortcodes/components/links.js";
 import { embedPreview as embed } from "../../private-embed/preview-stub.js";
-import { gallery } from "../../../shortcodes/components/gallery.js";
 import { newLine, htmlLineBreak } from "../../../shortcodes/newLine.js";
 import { locale_url, locale_links, tagLabel } from "../../../filters/i18n.js";
 import { emailLink, email } from "../../../filters/email.js";
@@ -446,7 +445,6 @@ export function createNjkEnv({ lang = "", helpers }) {
   addSingle("linkSimple", previewLink(link, false));
   addSingle("buttonSimple", previewLink(button, false));
   addSingle("embed", embed); // preview stub — real embeds need build-time fetches
-  addSingle("gallery", gallery);
   addSingle("n", newLine);
   addSingle("br", htmlLineBreak);
 

@@ -26,6 +26,7 @@ export const sectionPartialNames = [
 
 export const otherPartialNames = [
   "wrapper",
+  "gallery",
   "flow",
   "flowItem",
   "grid",
