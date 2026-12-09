@@ -2840,7 +2840,10 @@ const palettesListField = {
   summary: ".palette-{{name}}  [{{read}}  {{tone}}  {{pop}}  {{neutral}}]",
   hint: "The first palette is used as the default",
   fields: [
-    { name: "name", label: "Palette Name", widget: "string", required: true }, // prettier-ignore
+    { name: "name", label: "Palette Name", widget: "string", required: true, pattern: [
+        "^[a-z0-9-]+$",
+        "Only lowercase letters, numbers, and hyphens are allowed",
+      ]}, // prettier-ignore
     { name: "read", label: "read: Most readable Color (Typography)", ...brandColorField, required: true }, // prettier-ignore
     { name: "tone", label: "tone: Alternative tone Color", ...brandColorField, required: true }, // prettier-ignore
     { name: "pop", label: "pop: Accent Color that 'pops'", ...brandColorField, required: true }, // prettier-ignore
