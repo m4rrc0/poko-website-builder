@@ -93,3 +93,70 @@ test("reel dispatches to _reel", async () => {
   assert.match(html, /class="layout area main list-reel reel no-bar gallery"/);
   assert.match(html, /--item-width: 20rem;/);
 });
+
+// Paired-shortcode bodies are rendered by nunjucks in the OUTER ctx before
+// `_gallery` runs, so gallery kwargs can never reach inner `{% image %}`
+// calls through ctx. Instead `_gallery` wraps bare media lines itself:
+// `galleryItemWrapper` picks the tag (default "div"); children already
+// wrapped by an explicit per-image `wrapper=` arg are left alone, and the
+// kwarg is consumed — never emitted as an attribute or forwarded.
+test("bare img/picture lines wrap in div by default", async () => {
+  const html = await partials._gallery.call(ctx, {
+    content: "<img src='a'>\n<picture><source srcset='b'/><img src='b'/></picture>",
+  });
+  assert.match(html, /<div><img src='a'><\/div>/);
+  assert.match(
+    html,
+    /<div><picture><source srcset='b'\/><img src='b'\/><\/picture><\/div>/,
+  );
+});
+
+test("wrapping applies inside the layout path too", async () => {
+  const html = await partials._gallery.call(ctx, {
+    content: "<img src='a'>",
+    type: "grid-fluid",
+  });
+  assert.match(html, /<div><img src='a'><\/div>/);
+});
+
+test("galleryItemWrapper picks the wrap tag, is never emitted", async () => {
+  const html = await partials._gallery.call(ctx, {
+    content: "<img src='a'>",
+    galleryItemWrapper: "li",
+    tag: "ul",
+  });
+  assert.match(html, /<li><img src='a'><\/li>/);
+  assert.doesNotMatch(html, /galleryItemWrapper/);
+});
+
+test("multi-line picture blocks wrap whole; lone open tags pass through", async () => {
+  const html = await partials._gallery.call(ctx, {
+    content: "<picture>\n<source srcset='a'/>\n<img src='a'/>\n</picture>",
+  });
+  assert.match(
+    html,
+    /<div><picture>\n<source srcset='a'\/>\n<img src='a'\/>\n<\/picture><\/div>/,
+  );
+
+  const broken = await partials._gallery.call(ctx, {
+    content: "<picture>\n<img src='a'/>",
+  });
+  assert.doesNotMatch(broken, /<div><picture/);
+});
+
+test("children already wrapped by a per-image wrapper arg stay untouched", async () => {
+  const html = await partials._gallery.call(ctx, {
+    content: "<figure><img src='a'></figure>\n<img src='b'>",
+  });
+  assert.match(html, /^<figure><img src='a'><\/figure>$/m);
+  assert.doesNotMatch(html, /<div><figure>/);
+  assert.match(html, /<div><img src='b'><\/div>/);
+});
+
+test("non-media content is left alone", async () => {
+  const html = await partials._gallery.call(ctx, {
+    content: "<p>caption</p>\n<img src='a'>",
+  });
+  assert.match(html, /^<p>caption<\/p>$/m);
+  assert.match(html, /<div><img src='a'><\/div>/);
+});
