@@ -81,7 +81,7 @@ export function prepareImageArgs(args = {}) {
     imgAttributes?.class,
     aspectRatio && `aspect-ratio-${aspectRatio}`,
     objectPosition && `object-[${objectPosition.trim().replace(" ", "_")}]`,
-    objectFit && `object-${objectFit}`,
+    objectFit && `object-${objectFit} v--fit:${objectFit}`,
   ]
     .filter(Boolean)
     .join(" ");
