@@ -448,7 +448,7 @@ export default [
           // "min-inline-size": "0",
         },
         {
-          [symbols.selector]: () => `:where(.reel) > img`,
+          [symbols.selector]: () => `:where(.reel > img, .reel > * > img)`,
           "block-size": "100%",
           "flex-basis": "auto",
           width: "auto",
