@@ -1,5 +1,8 @@
-export function gallery() {
+// import { image } from "./image.js";
+
+export function gallery(content, data) {
   return `<div class="gallery">
-TEST GALLERY
+  HELLO GALLERY
+${content}
 </div>`;
 }

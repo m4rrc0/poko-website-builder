@@ -2174,6 +2174,39 @@ export const imageShortcode = {
   // },
 };
 
+export const gallery = {
+  id: "gallery",
+  label: "Gallery",
+  icon: "photo_library",
+  trigger: "button",
+  fields: [
+    {
+      name: "images",
+      label: "Images",
+      widget: "image",
+      required: true,
+      multiple: true,
+    },
+  ],
+  pattern:
+    /^{%\s*gallery\s*([^>]*?)\s*%}\s*([\S\s]*?)\s*{%\s*endgallery\s*%}$/ms,
+  fromBlock: function (match) {
+    const inner = match[2] || "";
+    const images = [...inner.matchAll(/{%\s*image\s+([^%]*?)\s*%}/g)]
+      .map((m) => extractAttributes(m[1], ["src"]).extracted.src)
+      .filter(Boolean);
+    return { images };
+  },
+  toBlock: function (data) {
+    const images = (data?.images || [])
+      .filter(Boolean)
+      .map((src) => `{% image src="${src}" %}`)
+      .join("\n");
+
+    return `{% gallery %}\n${images}\n{% endgallery %}`;
+  },
+};
+
 export const embedShortcode = {
   id: "embedShortcode",
   label: "Embed",

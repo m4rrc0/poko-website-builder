@@ -786,7 +786,7 @@ export default async function (eleventyConfig) {
   // can push eager-image <link rel=preload> tags into the page's `head` bucket.
   wireLqipBundleManager(eleventyConfig);
   eleventyConfig.addShortcode("image", image);
-  eleventyConfig.addShortcode("gallery", gallery);
+  eleventyConfig.addPairedShortcode("gallery", gallery);
   // eleventyConfig.addPairedShortcode("wrapper", wrapper);
   // {% embed %} is registered by the private-embed plugin.
   // Note: `sections` shortcode is registered by the partialShortcodes plugin.
