@@ -4,7 +4,6 @@
 // legacy `brand.yaml` keys that have no dedicated file survive untouched.
 import fs from "node:fs";
 import path from "node:path";
-import fglob from "fast-glob";
 import yaml from "js-yaml";
 
 const readYaml = (file) => {
@@ -19,7 +18,24 @@ export function loadBrandData(dataDir) {
   const dataPath = path.join(dataDir, "_data");
   const brand = readYaml(path.join(dataPath, "brand.yaml")) ?? {};
 
-  for (const file of fglob.sync(`${dataPath}/brand/*.{yml,yaml}`)) {
+  // readdir, not a glob: a glob pattern embeds the path as *pattern syntax*
+  // — `\` separators (every path.join on win32) and `()[]{}`-style metachars
+  // in the directory name are read as escapes and silently match nothing.
+  const brandDir = path.join(dataPath, "brand");
+  const files = fs.existsSync(brandDir)
+    ? fs
+        .readdirSync(brandDir, { withFileTypes: true })
+        .filter(
+          (e) =>
+            e.isFile() &&
+            !e.name.startsWith(".") &&
+            /\.(yml|yaml)$/.test(e.name),
+        )
+        .map((e) => path.join(brandDir, e.name))
+        .sort()
+    : [];
+
+  for (const file of files) {
     const key = path.basename(file).replace(/\.(yml|yaml)$/, "");
     const value = readYaml(file);
     if (value !== undefined) brand[key] = value;

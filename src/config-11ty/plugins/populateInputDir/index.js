@@ -1,4 +1,5 @@
 import fglob from "fast-glob";
+import { globJoin, toPosix } from "../../../utils/paths.js";
 import { printDiffTree, loadFiles } from "./utils.js";
 import { log } from "../../../utils/log/logger.js";
 
@@ -45,11 +46,11 @@ export default async function (eleventyConfig, pluginOptions) {
   const pathSourceMap = {}; // Track sources for each path
   const skippedPathsMap = {}; // Track paths that were skipped (already existed)
   // TODO: check this is working as expected with fast-glob
-  const actualContentFilePaths = await fglob(`${inputDir}/**/*`, {
+  const actualContentFilePaths = await fglob(globJoin(inputDir, "**/*"), {
     // nodir: true
   });
   occupiedPaths.push(
-    ...actualContentFilePaths.map((p) => p.replace(`${inputDir}/`, "")),
+    ...actualContentFilePaths.map((p) => p.replace(`${toPosix(inputDir)}/`, "")),
   );
 
   log.debug(
@@ -78,12 +79,12 @@ export default async function (eleventyConfig, pluginOptions) {
         return; // Skip this iteration
       }
 
-      const sourceFiles = await loadFiles(`${srcDir}/**/*`);
+      const sourceFiles = await loadFiles(globJoin(srcDir, "**/*"));
 
       for (const file of sourceFiles) {
         const transposedFilePath =
           (outSubDir ? `${outSubDir}/` : "") +
-          file.path.replace(`${srcDir}/`, "");
+          file.path.replace(`${toPosix(srcDir)}/`, "");
 
         const match11tyFile = transposedFilePath.match(
           /\.(11tydata|11ty)\.[^.]+$/,

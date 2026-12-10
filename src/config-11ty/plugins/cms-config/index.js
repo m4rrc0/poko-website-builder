@@ -34,7 +34,7 @@ import {
   htmlTagOptions,
 } from "./utility-classes.js";
 import { importSpec } from "./utils/import-spec.js";
-import { enginePath, dependencyEnginePath, toPosix } from "../../../utils/paths.js";
+import { enginePath, dependencyEnginePath, globJoin } from "../../../utils/paths.js";
 import { buildJs } from "../../../utils/runtime.js";
 import { writeImageManifest } from "../../image-manifest.js";
 import { ensureIconsModule, writeIconsModule } from "../../icon-manifest.js";
@@ -134,10 +134,10 @@ export default async function (eleventyConfig, pluginOptions) {
   // Dir specs in resolution priority: project lang > project > theme > engine.
   const partialSpecs = (glob, mapKey = (k) => k) =>
     [
-      `${WORKING_DIR}/*/${PARTIALS_DIR}/${glob}`,
-      `${WORKING_DIR}/${PARTIALS_DIR}/${glob}`,
-      enginePath(`src/themes/${POKO_THEME}/${PARTIALS_DIR}/${glob}`),
-      enginePath(`src/content/${PARTIALS_DIR}/${glob}`),
+      globJoin(WORKING_DIR, `*/${PARTIALS_DIR}/${glob}`),
+      globJoin(`${WORKING_DIR}/${PARTIALS_DIR}`, glob),
+      globJoin(enginePath(`src/themes/${POKO_THEME}/${PARTIALS_DIR}`), glob),
+      globJoin(enginePath(`src/content/${PARTIALS_DIR}`), glob),
     ].map((pattern, i) => ({
       pattern,
       keyOf: (file) => mapKey(partialKeyOf(i === 0)(file)),
@@ -183,7 +183,7 @@ export default async function (eleventyConfig, pluginOptions) {
   // project can override. CMS-store values are merged over this at runtime.
   let previewData = {};
   for (const dir of [enginePath("src/content/_data"), `${WORKING_DIR}/_data`]) {
-    for (const file of await fglob(`${dir}/**/*.{yml,yaml,json}`)) {
+    for (const file of await fglob(globJoin(dir, "**/*.{yml,yaml,json}"))) {
       const segs = file
         .split(`/_data/`)[1]
         .replace(/\.(ya?ml|json)$/, "")
@@ -209,7 +209,7 @@ export default async function (eleventyConfig, pluginOptions) {
   const htmlClassesFile = path.resolve(`${WORKING_DIR}/_config/htmlClasses.js`);
   await writeIfChanged(
     `${generatedDir}/preview-userconfig.generated.js`,
-    (await fglob(toPosix(htmlClassesFile))).length
+    (await fglob(globJoin(htmlClassesFile))).length
       ? `export { default as htmlClasses } from ${JSON.stringify(
           importSpec(generatedDir, htmlClassesFile),
         )};\n`
@@ -233,7 +233,9 @@ export default async function (eleventyConfig, pluginOptions) {
     enginePath(`src/themes/${POKO_THEME}/${LAYOUTS_DIR}`),
     enginePath(`src/content/${LAYOUTS_DIR}`),
   ]) {
-    for (const file of await fglob(`${dir}/**/*.{njk,md,html,11ty.js}`)) {
+    for (const file of await fglob(
+      globJoin(dir, "**/*.{njk,md,html,11ty.js}"),
+    )) {
       const key = path.basename(file);
       if (key.endsWith(".11ty.js")) {
         if (!(key in jsLayoutFiles)) jsLayoutFiles[key] = file;
@@ -310,7 +312,7 @@ export default async function (eleventyConfig, pluginOptions) {
             .filter((c) => c.folder)
             .map(async (c) => {
               const files = await fglob(
-                `${WORKING_DIR}/*/${c.name}/${c.name}.yaml`,
+                globJoin(WORKING_DIR, `*/${c.name}/${c.name}.yaml`),
               );
               if (!files.length) return null;
               const flags = await Promise.all(
@@ -394,12 +396,21 @@ export default async function (eleventyConfig, pluginOptions) {
   // .noop-load-uno{} transform, generated once from a corpus of everything the
   // preview can render (the brand preflight ships with every generate() call).
   const previewCssCorpusGlobs = [
-    enginePath("src/content/_partials/**/*.{11ty.js,njk,md}"),
-    enginePath(`src/themes/${POKO_THEME}/**/*.{11ty.js,njk,md}`),
-    enginePath("src/config-11ty/plugins/partialShortcodes/**/*.js"),
-    enginePath("src/config-11ty/plugins/plugin-eleventy-unocss/rules/*.js"),
-    `${import.meta.dirname}/{preview/preview-runtime,preview/previewTemplates,section-primitives}.js`,
-    `${WORKING_DIR}/**/*.{11ty.js,njk,md}`,
+    globJoin(enginePath("src/content/_partials"), "**/*.{11ty.js,njk,md}"),
+    globJoin(enginePath(`src/themes/${POKO_THEME}`), "**/*.{11ty.js,njk,md}"),
+    globJoin(
+      enginePath("src/config-11ty/plugins/partialShortcodes"),
+      "**/*.js",
+    ),
+    globJoin(
+      enginePath("src/config-11ty/plugins/plugin-eleventy-unocss/rules"),
+      "*.js",
+    ),
+    globJoin(
+      import.meta.dirname,
+      "{preview/preview-runtime,preview/previewTemplates,section-primitives}.js",
+    ),
+    globJoin(WORKING_DIR, "**/*.{11ty.js,njk,md}"),
   ];
   // Tokens only ever produced from CMS data values, never literal in the corpus
   const previewCssSafelist = [

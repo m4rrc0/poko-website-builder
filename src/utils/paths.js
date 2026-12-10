@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import fglob from "fast-glob";
 import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,6 +21,23 @@ export function packagePath(...segments) {
 
 export function toPosix(path) {
   return path.split("\\").join("/");
+}
+
+// A filesystem path is not a glob pattern: on Windows it carries `\`
+// separators fast-glob reads as escapes, and on any platform glob
+// metachars (`(){}`, `!+@(`…) in a directory name silently break matching.
+// convertPathToPattern escapes metachars AND unixifies — strictly stronger
+// than toPosix for glob-bound path segments. Never pass it a string that
+// contains intentional glob syntax (it would escape the `*`s).
+export function toGlobPattern(path) {
+  return fglob.convertPathToPattern(path);
+}
+
+// `dir` is a filesystem path — escaped via toGlobPattern. `tails` are glob
+// syntax — kept raw. Joins with `/` so the path/pattern boundary can't be
+// elided by mistake. `globJoin(dir)` alone is the path as a pattern.
+export function globJoin(dir, ...tails) {
+  return [toGlobPattern(dir), ...tails].join("/");
 }
 
 // Eleventy resolves passthrough copies, watch targets and rendered files

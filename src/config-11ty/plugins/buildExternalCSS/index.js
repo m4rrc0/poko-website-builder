@@ -1,7 +1,7 @@
 import fglob from "fast-glob";
 import { log } from "../../../utils/log/logger.js";
 import { MINIFY, ctxData, POKO_THEME } from "../../../../env.config.js";
-import { enginePath } from "../../../utils/paths.js";
+import { enginePath, globJoin } from "../../../utils/paths.js";
 import { buildCss } from "../../../utils/runtime.js";
 
 // Resolved via ctx-css (`_data/brand/settings.yaml` -> `brand.yaml` -> true).
@@ -24,8 +24,8 @@ export default async function (eleventyConfig, pluginOptions) {
   let CtxCssInline = null;
 
   let entrypoints = await fglob([
-    enginePath(`src/themes/${POKO_THEME}/_styles/*.css`),
-    `${dir.input}/${inputGlob}`,
+    globJoin(enginePath(`src/themes/${POKO_THEME}/_styles`), "*.css"),
+    globJoin(dir.input, inputGlob),
   ]);
   // Remove entrypoint files that start with an underscore
   entrypoints = entrypoints.filter(
