@@ -55,6 +55,7 @@ import {
   mdPlainContainerNames,
   mRCTOptions,
 } from "./src/config-11ty/markdown-containers.js";
+import { setupLinkify } from "./src/config-11ty/markdown-linkify.js";
 // -------- Env Variables
 import * as envConf from "./env.config.js";
 import { enginePath, dependencyEnginePath } from "./src/utils/paths.js";
@@ -348,12 +349,10 @@ export default async function (eleventyConfig) {
   });
 
   // --------------------- Plugins Markdown
-  eleventyConfig.amendLibrary("md", (mdLib) =>
-    mdLib.set({
-      breaks: true,
-      // linkify: true // Do not do this until we implement an automatic email protection 11ty transform
-    }),
-  );
+  eleventyConfig.amendLibrary("md", (mdLib) => {
+    mdLib.set({ breaks: true });
+    setupLinkify(mdLib);
+  });
   eleventyConfig.amendLibrary("md", (mdLib) => {
     // Use it like this:
     // ::: section

@@ -110,7 +110,7 @@ MapLoader over generated sources; `singleTag`/`pairedTag` extension builders; pa
 
 ### 2.5 `preview-md.js` — markdown-it (bundled)
 
-markdown-it configured like the site's (containers, attrs, spans) + injected providers (`setAssetResolver`/`setSrcsetProvider`/`setStatsProvider`/`setIconResolver` — identity defaults). No render-time attr rewriting: `![img]` and literal-html media attrs emit CMS paths verbatim for the post-insert pass.
+markdown-it configured like the site's (containers, attrs, spans) + shared `markdown-linkify.js` setup (autolinks; `mailto:` → `emailObfuscate`, decoy inner on bare addresses) + injected providers (`setAssetResolver`/`setSrcsetProvider`/`setStatsProvider`/`setIconResolver` — identity defaults). No render-time attr rewriting: `![img]` and literal-html media attrs emit CMS paths verbatim for the post-insert pass.
 
 ### 2.6 `browser-env.js` — env shim (bundled)
 

@@ -11,6 +11,7 @@ import {
   mdPlainContainerNames,
   mRCTOptions,
 } from "../../../markdown-containers.js";
+import { setupLinkify } from "../../../markdown-linkify.js";
 
 let md;
 
@@ -76,7 +77,8 @@ export const resolveSrcset = (v) =>
 
 export function getPreviewMd() {
   if (md) return md;
-  md = new MarkdownIt({ html: true, linkify: false }).set({ breaks: true });
+  md = new MarkdownIt({ html: true }).set({ breaks: true });
+  setupLinkify(md);
   for (const tag of mdSemanticContainerTags) {
     md.use(markdownItContainer, tag, mRCTOptions(tag));
   }
