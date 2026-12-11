@@ -64,6 +64,7 @@ export default async function (data) {
     tag: data?.utilities?.tag,
     attributes: data?.utilities?.attributes,
     itemPartial: data?.itemPartial,
+    "data-key-path": data?.["data-key-path"] && `${data["data-key-path"]}.collection`,
   });
 
   if (inner.includes(COLLECTION_EMPTY_MARKER)) return "";

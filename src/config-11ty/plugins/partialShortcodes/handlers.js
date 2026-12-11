@@ -41,7 +41,11 @@ export const otherPartialNames = [
   "areaRaw",
 ];
 
-export const makePartialHandlers = ({ renderPartial, renderContent }) => {
+export const makePartialHandlers = ({
+  renderPartial,
+  renderContent,
+  keyPathFor,
+}) => {
   // Paired shortcode body → render inner content, then wrap it in the named
   // `_*` partial (`{% sectionGrid %}…{% endsectionGrid %}` → `_sectionGrid`).
   const renderNamedPartial = async function (
@@ -119,6 +123,7 @@ export const makePartialHandlers = ({ renderPartial, renderContent }) => {
             );
             return "";
           }
+          if (keyPathFor) dataManual["data-key-path"] = keyPathFor(index);
           return renderNamedPartial.call(
             this,
             `_${type}`,

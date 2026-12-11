@@ -321,14 +321,18 @@ export function createRenderer({ getState, constants = {} }) {
     userHtmlClasses,
   };
 
-  async function renderSection(section) {
+  async function renderSection(section, index) {
     // ctx.partial resolves JS partials first, then .njk/.md sources — don't
     // gate on `partials[]` here or theme/project .njk sections would be dropped
     if (!section?.type) return "";
     const { type, content, ...rest } = section;
     try {
       const html = content ? await renderRich(content, rest) : "";
-      return await ctx.partial(`_${type}`, { content: html, ...rest });
+      return await ctx.partial(`_${type}`, {
+        content: html,
+        ...rest,
+        "data-key-path": `sections.${index}`,
+      });
     } catch (e) {
       console.warn(`[cms preview] section "${type}" failed to render`, e);
       return `<p class="cms-preview-error"><em>Section preview failed: ${e?.message || e}</em></p>`;

@@ -106,3 +106,28 @@ test("data cascade keys never leak into emitted attributes", async () => {
   assert.match(html, /<header class="area header +">/);
   assert.doesNotMatch(html, /secretEnv|TOPSECRET|brandConfig|page="/);
 });
+
+// Sveltia "Linking to the Edit Pane": `data-key-path` marks are CMS-preview
+// only — builds never stamp the prop, so nothing may emit by default.
+test("no data-key-path emitted by default", async () => {
+  const html = await partials._sectionGrid.call(ctx, {
+    header: { content: "H" },
+    items: [{ content: "A" }],
+    footer: { content: "F" },
+  });
+  assert.doesNotMatch(html, /data-key-path/);
+});
+
+test("data-key-path propagates to section and block fields", async () => {
+  const html = await partials._sectionGrid.call(ctx, {
+    "data-key-path": "sections.1",
+    header: { content: "H" },
+    items: [{ content: "A" }, { content: "B" }],
+    footer: { content: "F" },
+  });
+  assert.match(html, /data-key-path="sections\.1"/);
+  assert.match(html, /data-key-path="sections\.1\.header"/);
+  assert.match(html, /data-key-path="sections\.1\.items\.0"/);
+  assert.match(html, /data-key-path="sections\.1\.items\.1"/);
+  assert.match(html, /data-key-path="sections\.1\.footer"/);
+});

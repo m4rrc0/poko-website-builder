@@ -35,6 +35,31 @@ import { log } from "../../../utils/log/logger.js";
 // string. Consumers strip it (or drop their whole output).
 export const COLLECTION_EMPTY_MARKER = "<!--poko:collection-empty-->";
 
+// Sveltia "Linking to the Edit Pane": the `{% sections %}` dispatcher may
+// stamp `data-key-path` ("sections.N") on a section's data — the outer
+// <section> emits it verbatim and `tagFieldPaths` copies it onto structured
+// subfield entities as `__keyPath` (header/footer/columns/items/areas,
+// recursing into areas), which the helpers below pass as the `data-key-path`
+// partial prop. `extraAttrsString` then puts it on each block's root element.
+// Builds never stamp it, so all of this is a no-op outside the CMS preview.
+const SUB_OBJECTS = ["header", "footer", "itemLeft", "itemRight"];
+const SUB_LISTS = ["items", "areas"];
+const tagFieldPaths = (data, kp) => {
+  if (!data || typeof data !== "object") return;
+  for (const key of SUB_OBJECTS) {
+    if (data[key] && typeof data[key] === "object")
+      data[key].__keyPath = `${kp}.${key}`;
+  }
+  for (const key of SUB_LISTS) {
+    if (!Array.isArray(data[key])) continue;
+    data[key].forEach((item, i) => {
+      if (!item || typeof item !== "object") return;
+      item.__keyPath = `${kp}.${key}.${i}`;
+      tagFieldPaths(item, `${kp}.${key}.${i}`);
+    });
+  }
+};
+
 /**
  * Merge an entity's free-form `class` with its `utilities` picker values —
  * the pair every class-bearing field object may carry (`{ class, utilities }`
@@ -107,6 +132,10 @@ export async function renderStructuredSection(data, opts) {
     tag,
   } = data || {};
 
+  // CMS preview only (`__keyPath` never stamped in builds) — see tagFieldPaths.
+  const kp = data?.["data-key-path"];
+  if (kp) tagFieldPaths(data, kp);
+
   let innerContent = content;
 
   if (!innerContent) {
@@ -121,6 +150,7 @@ export async function renderStructuredSection(data, opts) {
           class: mergedClass(header),
           tag: header?.utilities?.tag,
           attributes: header?.utilities?.attributes,
+          "data-key-path": header.__keyPath,
         }),
       );
     }
@@ -137,6 +167,7 @@ export async function renderStructuredSection(data, opts) {
           class: mergedClass(footer),
           tag: footer?.utilities?.tag,
           attributes: footer?.utilities?.attributes,
+          "data-key-path": footer.__keyPath,
         }),
       );
     }
@@ -159,7 +190,7 @@ export async function renderStructuredSection(data, opts) {
     : "";
   const wrapperTag = sectionWrapper?.tag ?? tag;
 
-  return `<${wrapperTag || "section"} class="${opts.outerClass} ${wrapperClass}"${wrapperAttrs}>
+  return `<${wrapperTag || "section"} class="${opts.outerClass} ${wrapperClass}"${wrapperAttrs}${kp ? ` data-key-path="${kp}"` : ""}>
 ${innerContent || ""}
 </${wrapperTag || "section"}>`;
 }
@@ -197,6 +228,7 @@ export async function renderItemsListInner({
           class: mergedClass(item),
           tag: item?.utilities?.tag,
           attributes: item?.utilities?.attributes,
+          "data-key-path": item?.__keyPath,
         });
       }),
     )
@@ -244,6 +276,7 @@ export async function renderAreasInner({
             class: mergedClass(area),
             tag: area?.utilities?.tag,
             attributes: area?.utilities?.attributes,
+            "data-key-path": area.__keyPath,
           });
         }
 
@@ -264,6 +297,7 @@ export async function renderAreasInner({
               class: mergedClass(area),
               tag: area?.utilities?.tag,
               attributes: area?.utilities?.attributes,
+              "data-key-path": area.__keyPath,
             },
           });
 
@@ -281,6 +315,7 @@ export async function renderAreasInner({
               class: mergedClass(area),
               tag: area?.utilities?.tag,
               attributes: area?.utilities?.attributes,
+              "data-key-path": area.__keyPath,
             },
           });
 
@@ -295,6 +330,7 @@ export async function renderAreasInner({
               class: mergedClass(area),
               tag: area?.utilities?.tag,
               attributes: area?.utilities?.attributes,
+              "data-key-path": area.__keyPath,
             },
           });
 
@@ -313,6 +349,7 @@ export async function renderAreasInner({
               class: mergedClass(area),
               tag: area?.utilities?.tag,
               attributes: area?.utilities?.attributes,
+              "data-key-path": area.__keyPath,
             },
           });
 
@@ -339,6 +376,7 @@ export async function renderAreasInner({
             tag: area?.utilities?.tag,
             attributes: area?.utilities?.attributes,
             itemPartial: area.itemPartial,
+            "data-key-path": area.__keyPath,
           });
           // An empty, non-`keepVisible` collection drops the area only.
           return html.replace(COLLECTION_EMPTY_MARKER, "");
@@ -388,6 +426,7 @@ export async function renderColumnsPairInner({
       class: mergedClass(col),
       tag: col?.utilities?.tag,
       attributes: col?.utilities?.attributes,
+      "data-key-path": col?.__keyPath,
     });
   };
 

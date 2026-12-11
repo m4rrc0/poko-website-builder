@@ -322,6 +322,10 @@ export function createNjkEnv({ lang = "", helpers }) {
   const { named, collection, sections } = makePartialHandlers({
     renderPartial,
     renderContent: allHelpers.renderContent,
+    // Sveltia "Linking to the Edit Pane": stamp each section's key path so
+    // block roots carry data-key-path — click highlights/scroll-syncs the
+    // field in the Edit Pane. render-structured-section.js does the rest.
+    keyPathFor: (index) => `sections.${index}`,
   });
   for (const name of [...sectionPartialNames, ...otherPartialNames]) {
     addPaired(name, named(name));

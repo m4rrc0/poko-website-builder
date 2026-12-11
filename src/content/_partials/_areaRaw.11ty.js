@@ -6,11 +6,13 @@ export default async function ({
   class: className,
   attributes,
   __cascade,
+  "data-key-path": keyPath,
   ...attrs
 }) {
+  const kpAttr = keyPath ? ` data-key-path="${keyPath}.content"` : "";
   const attrStr = extraAttrsString(attrs, attributes, __cascade);
-  return tag || className || attrStr
-    ? `<${tag || "div"} class="area ${className || ""}"${attrStr}>
+  return tag || className || attrStr || kpAttr
+    ? `<${tag || "div"} class="area ${className || ""}"${attrStr}${kpAttr}>
 ${content}
 </${tag || "div"}>`
     : content;
