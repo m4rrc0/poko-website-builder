@@ -33,5 +33,3 @@ order: 1
 {% endflow %}
 
 {% endsectionFlow %}
-
-{% sections %}{% endsections %}

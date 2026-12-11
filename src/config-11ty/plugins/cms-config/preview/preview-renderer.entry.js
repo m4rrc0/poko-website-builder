@@ -16,6 +16,8 @@ export {
 } from "./preview-md.js";
 export { registerPreviewFilterStubs } from "./preview-njk.js";
 export { hydratePreviewEnv } from "./browser-env.js";
+// Sections auto-placement — same rule as the build preprocessor.
+export { withSectionsAppended } from "../../partialShortcodes/handlers.js";
 // Live binding — re-reads after each hydrate; the stylesConfig kitchen-sink
 // derives palette/profile/context class names from the resolved brand data.
 export { ctxData } from "./browser-env.js";

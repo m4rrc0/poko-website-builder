@@ -1,64 +1,68 @@
-# Implementation Plan: Sveltia asset metadata in `{% image %}`
+# Implementation Plan: auto-render `sections` after body
 
-Spec: `docs/specs/image-asset-metadata.md` (approved through prior-turn review)
+Spec: inline (approved this session — all open questions accepted)
 
 ## Overview
 
-Read `.sveltia/media/<repo-asset-path>.json` for CMS-managed images in the
-`{% image %}` shortcode, merge metadata into the emitted markup as fill-only
-attributes (explicit shortcode args always win), and switch the markup path to
-`returnType: "json"` + `Image.generateObject` + a small escaping serializer so
-`data-*` values are emitted safely.
+When a page's `sections` field is a non-empty array and its body contains no
+`{% sections %}` tag, append `{% sections %}{% endsections %}` to the raw
+template input so frontmatter sections render after the body content. Explicit
+placement keeps working unchanged.
 
 ## Architecture Decisions
 
-- **Path derivation**: `assetRepoPath(src)` = `manifestKey(src)` →
-  `${CONTENT_DIR}${key}`; metadata at `.sveltia/media/${repoPath}.json` under
-  cwd. `manifestKey` becomes an export of `image-manifest.js`.
-- **No cache**: uncached `readTextFile` ≲1 ms; `--serve` stays fresh.
-- **Fill-only merge**: `applyAssetMeta(args, meta, lang)` — sets a key only
-  when absent from `args` and `args.imgAttributes`.
-- **`data-*`/`aria-*` passthrough**: `prepareImageArgs` pulls those keys out of
-  `...opts` into `imgAttributes` (manual `data-credit` overrides work).
-- **Serializer**: `Image.generateObject` gives `{img}|{picture:{@children}}`;
-  `objectToHtml` emits it escaping every attr (eleventy-img escapes only alt).
-  LQIP decorates the img tree node — `rewriteImgTag` regex deleted.
+- **Eleventy preprocessor** (`addPreprocessor`, `"md,njk,html"`): runs per page
+  `inputPath` before render; layouts/partials bypass it; `data` carries the
+  full cascade incl. frontmatter `sections`. Verified in
+  `@11ty/eleventy@3.1.2` `Template.js:715`/`getTemplates`. `.11ty.js` excluded —
+  njk tags can't be appended to JS source.
+- **Shared helper in `partialShortcodes/handlers.js`** — the module whose job
+  is keeping build and preview from drifting. Export
+  `withSectionsAppended(content, sections)` + the tag regex.
+- **Preview parity**: `preview-runtime.js` applies the same helper to
+  `entry.body` then a single `renderRich` — replaces the body-or-sections
+  branch.
+- Rejected: flag + conditional in `_main-content.md` (ordering hazards, misses
+  layouts without `_main-content`); output transform (can't see source tag,
+  appends outside `<main>`).
+
+## Accepted limitations (confirmed by user)
+
+- `{% sections` inside `{# #}` comments, `{% raw %}`, code fences, or included
+  partials counts as "placed" → no auto-append (source scan only).
+- Layouts containing `{% sections %}` would double-render — none exist today.
+- `.11ty.js` pages never get auto-append.
+- Wrong-shape `sections` data renders `""` — harmless.
 
 ## Task List
 
-### Phase 1: plumbing (independent, low-risk)
-- [ ] T1: `image-manifest.js` — export `manifestKey()`
-- [ ] T2: `image.args.js` + `image.args.test.js` — `data-*`/`aria-*` passthrough
+### Phase 1: poke
+- [ ] T1: naive preprocessor — append tag to ALL md/njk/html pages, verify build
 
 ### Checkpoint A
-- [ ] `npm test` green (T2 test red→green)
+- [ ] `npm run build:content` — demo index shows contrast section; tagged pages
+      show duplicates (expected, proves mechanism)
 
-### Phase 2: metadata merge (still `returnType: "html"`)
-- [ ] T3: `image.js` + `image.test.js` — `assetRepoPath`, `readAssetMetadata`,
-      `localized`, `applyAssetMeta`, wired into `image()`
+### Phase 2: gated helper
+- [ ] T2: `handlers.js` — export `withSectionsAppended` + `SECTIONS_TAG` regex
+- [ ] T3: `partialShortcodes/index.js` — preprocessor uses helper (gate:
+      non-empty `data.sections` array + tag absent)
+- [ ] T4: tests for the helper
 
 ### Checkpoint B
-- [ ] `npm test` green; metadata attrs emitted through existing html path
-      (unescaped — T4 fixes)
+- [ ] `npm test` green; `npm run build:content` — demo index renders section,
+      no duplicates on tagged pages
 
-### Phase 3: json + serializer
-- [ ] T4: `image.js` — `returnType:"json"`, `generateObject`, `objectToHtml`,
-      LQIP on tree node, drop `rewriteImgTag`; serializer tests
+### Phase 3: preview parity
+- [ ] T5: `preview-runtime.js` — use helper; drop body/sections branch
 
 ### Checkpoint C
-- [ ] `npm test` green; `npm run build:content` — diff emitted `<img>` markup
-      vs pre-change; fixture `.sveltia` JSON verified end-to-end
+- [ ] `npm test` green; preview manual check (body-less + body+sections entries)
 
 ## Risks and Mitigations
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| `Image.generateObject` not on the default ESM export | Med | Verified: `module.exports.generateObject` on `img.js` main |
-| `sizes`/`srcset`/`fallback` logic regressions | Med | `generateObject` is eleventy-img's own logic; build diff check |
-| Metadata JSON malformed | Low | catch → `warnOnce`, render without meta |
-| `CONTENT_PATH_PREFIX` sites | Low | `media_folder` has no prefix; `${CONTENT_DIR}${key}` mirrors Sveltia |
-| data-* in `args` vs `imgAttributes` precedence | Low | `setIfAbsent` checks both |
-
-## Open Questions
-
-None — spec resolved all (preview parity deferred).
+| Preprocessor runs on non-page templates | Low | Verified: only `getTemplates` inputPaths |
+| Double-render when tag in included partial | Low | Documented limitation |
+| Preview drift | Med | Shared helper in handlers.js |

@@ -2,6 +2,7 @@ import {
   sectionPartialNames,
   otherPartialNames,
   makePartialHandlers,
+  withSectionsAppended,
 } from "./handlers.js";
 
 export default async function (eleventyConfig, pluginOptions) {
@@ -25,4 +26,13 @@ export default async function (eleventyConfig, pluginOptions) {
   }
   await eleventyConfig.addPairedAsyncShortcode("collection", collection);
   await eleventyConfig.addPairedAsyncShortcode("sections", sections);
+
+  // Frontmatter `sections` with no `{% sections %}` placement in the body get
+  // the tag appended to the raw input — sections render after the body
+  // content. Skipped for .11ty.js (see handlers.js for the shared rule).
+  eleventyConfig.addPreprocessor(
+    "Sections auto-append",
+    "md,njk,html",
+    (data, content) => withSectionsAppended(content, data?.sections),
+  );
 }

@@ -41,6 +41,23 @@ export const otherPartialNames = [
   "areaRaw",
 ];
 
+// `{% sections %}` auto-placement: when a page body never places the tag,
+// append it to the raw input so frontmatter `sections` still render after the
+// body content. Shared between the build preprocessor (index.js) and the CMS
+// preview (preview-runtime.js) so both agree on what counts as "placed" — a
+// plain source scan: tag-like text inside `{# #}` comments/`{% raw %}`/code
+// fences or inside included partials counts as placed (documented
+// limitation). `.11ty.js` pages are out of scope — njk tags can't be appended
+// to JS source.
+export const SECTIONS_TAG = /{%\s*sections\b/;
+
+export const withSectionsAppended = (content, sections) => {
+  const src = typeof content === "string" ? content : "";
+  if (!Array.isArray(sections) || sections.length === 0) return src;
+  if (SECTIONS_TAG.test(src)) return src;
+  return `${src.trimEnd()}\n\n{% sections %}{% endsections %}\n`;
+};
+
 export const makePartialHandlers = ({
   renderPartial,
   renderContent,

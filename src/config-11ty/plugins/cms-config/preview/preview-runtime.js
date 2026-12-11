@@ -15,6 +15,7 @@ import {
   toJs,
   stripEmpty,
   entryDataForLang,
+  withSectionsAppended,
 } from "./preview-renderer.js";
 // NOTE: this module is served RAW (passthrough copy) — sibling specifiers are
 // resolved by the browser against /admin/, not against this source path.
@@ -800,14 +801,15 @@ export const renderEntryPreview = async () => {
     (computed ?? previewState.entry).generatePage === "previewOnly";
   if (noPage) return { html: "", noPage: true };
   // Whole body through the app pipeline: `{% sections %}` inside it resolves
-  // against entry.sections, shortcodes render like the site. Collections
-  // with a `sections` field but no `body` still get their sections rendered.
+  // against entry.sections, shortcodes render like the site. When the body
+  // never places the tag, it is appended so sections still render after the
+  // body — same rule as the build preprocessor (withSectionsAppended).
   const body = String(previewState.entry.body ?? "");
   let html;
   try {
-    html = body
-      ? await renderer.renderRich(body)
-      : await renderer.renderSections(previewState.entry.sections);
+    html = await renderer.renderRich(
+      withSectionsAppended(body, previewState.entry.sections),
+    );
   } catch (e) {
     console.warn("[cms preview] content render failed", e);
     html = "";
