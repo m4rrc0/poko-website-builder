@@ -1,0 +1,9 @@
+colors:
+  - name: "black"
+    value: "#1d1b1bff"
+  - name: "white"
+    value: "#ffffffff"
+  - name: "darkblue"
+    value: "#2d125eff"
+  - name: "pink"
+    value: "#832565ff"

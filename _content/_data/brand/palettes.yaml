@@ -1,0 +1,6 @@
+palettes:
+  - name: "main"
+    read: "black"
+    tone: "darkblue"
+    pop: "pink"
+    neutral: "white"

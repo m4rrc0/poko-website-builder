@@ -1,0 +1,11 @@
+siteName: "Test"
+productionUrl: "https://test.poko.eco"
+languages:
+  - code: "en"
+    status: "published"
+    keepUrlPrefix: false
+collections:
+  - "articles"
+  - "events"
+newTabLinkTypes:
+  - "external"

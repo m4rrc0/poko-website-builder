@@ -1,0 +1,3 @@
+favicon: "/_data/icons/poko-favicon-rvb-light_dark.svg"
+manifest:
+  display: "standalone"

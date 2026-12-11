@@ -1,0 +1,8 @@
+colorProfiles:
+  - name: "main"
+    text: "read"
+    bg: "neutral"
+    text-decoration: "pop"
+    a:
+      text__a: "tone"
+      text__a--hover: "pop"
