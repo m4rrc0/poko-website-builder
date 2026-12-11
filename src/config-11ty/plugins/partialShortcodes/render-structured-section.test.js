@@ -29,6 +29,7 @@ const ctx = {
 before(async () => {
   for (const n of [
     "_sectionGrid",
+    "_sectionRaw",
     "_grid",
     "_gridItem",
     "_sectionHeader",
@@ -130,4 +131,28 @@ test("data-key-path propagates to section and block fields", async () => {
   assert.match(html, /data-key-path="sections\.1\.items\.0"/);
   assert.match(html, /data-key-path="sections\.1\.items\.1"/);
   assert.match(html, /data-key-path="sections\.1\.footer"/);
+});
+
+// `{% sections %}` spreads the whole section object onto the partial —
+// `sectionWrapper` arrives as a prop and must be CONSUMED (its styles go to
+// the outer element), never emitted as `sectionWrapper="[object Object]"`.
+test("sectionRaw consumes sectionWrapper; stray objects never emit", async () => {
+  const html = await partials._sectionRaw.call(ctx, {
+    content: "Body",
+    sectionWrapper: {
+      variant: ["palette--contrast"],
+      tag: "article",
+      attributes: 'id="raw"',
+    },
+    layoutOptions: { type: "ignored" },
+  });
+  assert.match(html, /<article class="section-raw palette--contrast" id="raw">/);
+  assert.doesNotMatch(html, /sectionWrapper|layoutOptions|\[object Object\]/);
+});
+
+test("extraAttrsString skips non-scalar values", () => {
+  assert.equal(
+    extraAttrsString({ obj: { a: 1 }, arr: [1], fn() {}, ok: "y", n: 3 }, ""),
+    ' ok="y" n="3"',
+  );
 });

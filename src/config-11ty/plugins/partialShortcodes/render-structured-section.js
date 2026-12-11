@@ -94,7 +94,15 @@ export function extraAttrsString(attrs = {}, attributes, cascade) {
   const parts = [
     ...(Array.isArray(__keywords) ? __keywords : []),
     ...Object.entries(rest)
-      .filter(([k, v]) => !skip.has(k) && v != null && v !== false && v !== "")
+      // Scalars only — objects/arrays/functions can never be valid attr
+      // values (`sectionWrapper={…}` would emit `[object Object]`).
+      .filter(
+        ([k, v]) =>
+          !skip.has(k) &&
+          (typeof v === "string"
+            ? v !== ""
+            : typeof v === "number" || v === true),
+      )
       .map(([k, v]) => (v === true ? String(k) : `${k}="${String(v)}"`)),
     ...(attributes ? [String(attributes)] : []),
   ];
