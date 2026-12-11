@@ -1,0 +1,7 @@
+# Colocated tests + repo-only tooling — consumers only need cli.js,
+# deploy-cloudflare.mjs and the eleventy-build.js compat shim
+*.test.js
+dev.ts
+sync-template.js
+run.js
+check-pack.mjs

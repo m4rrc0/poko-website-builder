@@ -1,0 +1,15 @@
+# Colocated tests — dev-only
+**/*.test.js
+
+# Scratch/backup files
+**/*.bak
+**/*.new
+
+# Generated CMS preview modules — rebuilt per site at plugin setup
+# (gitignored in the repo; shipping them leaks the last-built site's
+# partials into every published tarball)
+config-11ty/plugins/cms-config/preview/generated/
+
+# Internal docs — live on GitHub
+**/docs.md
+**/README.md
