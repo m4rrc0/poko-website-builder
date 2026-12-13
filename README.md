@@ -135,9 +135,10 @@ under the `next` dist-tag and are marked as prereleases on GitHub.
 
 Until 1.0.0 the minor number carries breaking changes, as usual for `0.x`.
 
-One-time setup: an `NPM_TOKEN` repository secret holding an npm
-[granular access token](https://docs.npmjs.com/creating-and-viewing-access-tokens)
-with publish rights on the package.
+One-time setup: a
+[trusted publisher](https://docs.npmjs.com/trusted-publishers) configured on
+npmjs.com pointing at this repository's `release.yml` workflow. Publishing
+authenticates via GitHub's OIDC token — no npm secret is stored anywhere.
 
 ## User Guide (draft)
 
