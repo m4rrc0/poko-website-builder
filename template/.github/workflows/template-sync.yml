@@ -1,0 +1,222 @@
+name: Sync template
+
+# Keeps this repository in sync with its upstream source template the way a
+# fork follows upstream: upstream changes arrive as real 3-way git merges on
+# the `poko-upgrade` branch, delivered as an evergreen pull request. Your own
+# commits are never overwritten; paths you own are set in `.gitattributes`.
+#
+# Works out of the box with the default GITHUB_TOKEN, except:
+# - pushes touching .github/workflows/** are rejected (the token lacks the
+#   `workflows` scope) -> those files are deferred until you add a SYNC_TOKEN
+#   secret (fine-grained PAT: Contents + Pull requests + Workflows, RW);
+# - pushes made with GITHUB_TOKEN don't trigger deploy.yml, so no preview.
+# With SYNC_TOKEN both work: the branch gets a Cloudflare preview and
+# workflow-file updates ride along.
+
+on:
+  schedule:
+    - cron: "23 4 * * 2" # weekly, Tue 04:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: template-sync
+  cancel-in-progress: false
+
+env:
+  SYNC_BRANCH: ${{ vars.SYNC_BRANCH || 'poko-upgrade' }}
+  UPSTREAM_REPO: ${{ vars.TEMPLATE_UPSTREAM_REPO || 'm4rrc0/poko-website-template' }}
+
+jobs:
+  sync:
+    name: Merge upstream into PR
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: github.repository != 'm4rrc0/poko-website-template'
+    env:
+      HAS_SYNC_TOKEN: ${{ secrets.SYNC_TOKEN != '' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.SYNC_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Git setup
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Merge drivers referenced by .gitattributes.
+          git config merge.keep-ours.driver true
+
+      - name: Fetch upstream
+        id: upstream
+        run: |
+          git remote remove upstream 2>/dev/null || true
+          git remote add upstream "https://github.com/${UPSTREAM_REPO}.git"
+          git fetch upstream
+          UPSTREAM_SHA=$(git rev-parse FETCH_HEAD)
+          echo "sha=$UPSTREAM_SHA" >> "$GITHUB_OUTPUT"
+          if git merge-base --is-ancestor "$UPSTREAM_SHA" HEAD; then
+            echo "up_to_date=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Locate merge base
+        id: base
+        if: steps.upstream.outputs.up_to_date != 'true'
+        run: |
+          BASE=$(git merge-base HEAD upstream/main || true)
+          if [ -z "$BASE" ]; then
+            # Repos generated from a template share no history with it. Their
+            # root commit's tree is identical to the upstream commit they were
+            # generated from: find that commit and graft it as the root's
+            # parent so git gets a real 3-way merge base.
+            for ROOT in $(git rev-list --max-parents=0 HEAD); do
+              ROOT_TREE=$(git rev-parse "${ROOT}^{tree}")
+              BASE=$(git log --format='%H %T' upstream/main | while read -r h t; do
+                [ "$t" = "$ROOT_TREE" ] && echo "$h" && break
+              done | head -1)
+              if [ -n "$BASE" ]; then
+                git replace --graft "$ROOT" "$BASE"
+                echo "root=$ROOT" >> "$GITHUB_OUTPUT"
+                break
+              fi
+            done
+            # Fallback: closest upstream commit before our root's date.
+            if [ -z "$BASE" ]; then
+              ROOT=$(git rev-list --max-parents=0 HEAD | head -1)
+              ROOT_DATE=$(git show -s --format=%cI "$ROOT")
+              BASE=$(git rev-list -1 --first-parent --before="$ROOT_DATE" upstream/main || true)
+              if [ -n "$BASE" ]; then
+                git replace --graft "$ROOT" "$BASE"
+                echo "root=$ROOT" >> "$GITHUB_OUTPUT"
+                echo "::warning::Exact base not found - grafted closest-by-date $BASE"
+              fi
+            fi
+          fi
+          echo "base=${BASE:-none}" >> "$GITHUB_OUTPUT"
+          echo "Merge base: ${BASE:-none (unrelated histories)}"
+
+      - name: Merge upstream
+        id: merge
+        if: steps.upstream.outputs.up_to_date != 'true'
+        run: |
+          git rev-parse HEAD > /tmp/pre_merge_head
+          MSG="chore(template): sync with upstream template"
+          EXTRA=""
+          [ "${{ steps.base.outputs.base }}" = "none" ] && EXTRA="--allow-unrelated-histories"
+          git merge --no-commit --no-ff $EXTRA upstream/main || true
+          git diff --name-only --diff-filter=U > /tmp/conflicts.txt || true
+          if [ -s /tmp/conflicts.txt ]; then
+            git add -A # commit with conflict markers; the PR body lists them
+            echo "conflicts=true" >> "$GITHUB_OUTPUT"
+          fi
+          # --allow-empty: a merge that resolves to zero file changes (e.g.
+          # keep-ours policy) still records upstream as merged.
+          git commit --allow-empty -m "$MSG"
+          if [ -n "${{ steps.base.outputs.root }}" ]; then
+            git replace --delete "${{ steps.base.outputs.root }}"
+          fi
+          echo "merged=true" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Bun (lockfile regeneration)
+        if: steps.merge.outputs.merged == 'true'
+        uses: oven-sh/setup-bun@v2
+
+      - name: Post-merge fixes
+        if: steps.merge.outputs.merged == 'true'
+        run: |
+          PRE=$(cat /tmp/pre_merge_head)
+
+          # Lockfiles are regenerated, never merged - a 3-way merge cannot
+          # represent "both sides' dependencies" in lockfile formats.
+          if git diff --name-only "$PRE" HEAD -- package.json | grep -q . \
+             && ! grep -qx "package.json" /tmp/conflicts.txt; then
+            [ -f bun.lock ] && bun install
+            [ -f package-lock.json ] && npm install --package-lock-only --ignore-scripts
+          fi
+
+          # Without SYNC_TOKEN the push can't carry workflow-file changes:
+          # restore .github/workflows to its exact pre-merge state (rm first
+          # so files deleted locally aren't resurrected) and flag it for the PR.
+          if [ "$HAS_SYNC_TOKEN" != "true" ] \
+             && git diff --name-only "$PRE" HEAD -- .github/workflows/ | grep -q .; then
+            git rm -rq --ignore-unmatch .github/workflows/
+            git checkout "$PRE" -- .github/workflows/ || true
+            echo "::warning::Workflow-file updates deferred - no SYNC_TOKEN secret"
+            touch /tmp/workflows_deferred
+          fi
+
+          if [ -n "$(git status --porcelain)" ]; then
+            # Scoped adds only - installs may have left untracked artifacts.
+            git add -A -- .github/workflows/
+            [ -f bun.lock ] && git add bun.lock || true
+            [ -f package-lock.json ] && git add package-lock.json || true
+            git commit --amend --no-edit
+          fi
+
+      - name: Push branch, open or update PR
+        if: steps.merge.outputs.merged == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          PRE=$(cat /tmp/pre_merge_head)
+          if git diff --quiet "$PRE" HEAD; then
+            if [ -f /tmp/workflows_deferred ]; then
+              echo "::warning::Only workflow files changed upstream - set a SYNC_TOKEN secret to receive them."
+            else
+              echo "Merge produced no changes."
+            fi
+            exit 0
+          fi
+
+          git push -f origin "HEAD:refs/heads/${SYNC_BRANCH}"
+
+          {
+            echo "Upstream [\`${UPSTREAM_REPO}\`](https://github.com/${UPSTREAM_REPO}) merged into \`${SYNC_BRANCH}\` (3-way merge, \`${{ steps.base.outputs.base }}\` base)."
+            echo
+            echo "New upstream commits:"
+            echo '```'
+            # Base, not PRE: after a graft, PRE shares no history with
+            # upstream and would list its entire history.
+            RANGE="$PRE"
+            [ "${{ steps.base.outputs.base }}" != "none" ] && RANGE="${{ steps.base.outputs.base }}"
+            git log --oneline "${RANGE}..upstream/main" | head -30
+            echo '```'
+            if [ "${{ steps.merge.outputs.conflicts }}" = "true" ]; then
+              echo
+              echo "**⚠️ Conflicts were committed with markers - resolve before merging:**"
+              echo '```'
+              cat /tmp/conflicts.txt
+              echo '```'
+            fi
+            if [ -f /tmp/workflows_deferred ]; then
+              echo
+              echo "**Workflow-file updates skipped** (\`.github/workflows/\`): \`GITHUB_TOKEN\` cannot push workflow changes."
+              echo "To receive them, add a \`SYNC_TOKEN\` secret holding a [fine-grained PAT](https://github.com/settings/personal-access-tokens/new) with **Contents, Pull requests and Workflows** (Read+Write) on this repository, then re-run this workflow."
+            fi
+            echo
+            if [ "${{ vars.DEPLOY_PROVIDER }}" = "github-pages" ]; then
+              echo "_No auto-deploy on this branch (Pages has no previews) - check out \`${SYNC_BRANCH}\` locally to try it._"
+            elif [ "$HAS_SYNC_TOKEN" = "true" ]; then
+              echo "_This push triggers your deploy workflow - a preview build is on its way for \`${SYNC_BRANCH}\`._"
+            else
+              echo "_Add a \`SYNC_TOKEN\` secret to get automatic preview builds on this branch._"
+            fi
+          } > /tmp/pr-body.md
+
+          DEFAULT_BRANCH=$(gh api "repos/${GITHUB_REPOSITORY}" --jq '.default_branch')
+          gh label create template-sync --force 2>/dev/null || true
+          EXISTING=$(gh pr list --head "$SYNC_BRANCH" --state open --json number --jq '.[0].number')
+          if [ -n "$EXISTING" ]; then
+            gh pr comment "$EXISTING" --body-file /tmp/pr-body.md
+            echo "Updated existing PR #$EXISTING"
+          else
+            gh pr create --base "$DEFAULT_BRANCH" --head "$SYNC_BRANCH" \
+              --title "chore(template): sync with upstream template" \
+              --body-file /tmp/pr-body.md --label template-sync
+          fi

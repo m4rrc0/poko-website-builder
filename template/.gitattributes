@@ -1,0 +1,13 @@
+# Merge policy applied when .github/workflows/template-sync.yml merges the
+# upstream template into this repository. The `keep-ours` merge driver is
+# defined in that workflow; edit the paths below to change which files stay
+# yours. Everything else gets a real 3-way merge (conflicts land in the PR).
+
+# Your site: content, branding and local config always win.
+_content/**       merge=keep-ours
+README.md         merge=keep-ours
+.env*             merge=keep-ours
+
+# Lockfiles are never merged - the sync workflow regenerates them instead.
+bun.lock            merge=keep-ours
+package-lock.json   merge=keep-ours
