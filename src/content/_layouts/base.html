@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="{{lang or 'en'}}" class="no-js {{htmlClass}}">
+<html lang="{{lang or 'en'}}" class="no-js {{htmlClass or vars.htmlClass}}">
   <head>
     {% partial "_html-head-default.md" %} {% getBundle "html", "head" %}
   </head>
-  <body class="{{bodyClass}}">
+  <body class="{{bodyClass or vars.bodyClass}}">
     <!-- Navigation -->
     {% partial "headless/page-nav.11ty.js" %}
 
