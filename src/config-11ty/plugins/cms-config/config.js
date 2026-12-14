@@ -1082,18 +1082,10 @@ export const defaultMarkdownOptions = {
     "quote",
   ],
   editor_components: [
-    // "eleventyImage", // Removed
-    // "imageShortcode",
-    // "partial",
-    // "htmlPartial",
-    // "wrapper",
-    // "section",
-    // "links",
     "code-block",
     // "image",
-    // TODO: add when updating Sveltia to v0.237.0
-    // "table",
-    // "hr",
+    "table",
+    "hr",
     ...defaultEditorComponentNames,
     ...userEditorComponentNames,
   ],
@@ -1430,6 +1422,16 @@ export const pageFields = [
   },
   ...spreadCommonPageFields(),
 ];
+export const pageTableColumns = [
+  { field: "{{order | default('x')}}", label: "N°" },
+  { field: "status" },
+  { field: "{{eleventyNavigation.add | ternary('✓', '')}}", label: "Nav" },
+  "name",
+  // { field: "{{createdAt | date('YYYY-MM-DD')}}", label: "Created" },
+  "tags",
+  { field: "pageLayout", label: "Layout" },
+  { field: "generatePage", label: "Generate" },
+];
 // TODO: make pages a nestable collection: https://sveltiacms.app/en/docs/collections/entries#creating-editable-nested-structures
 export const pages = {
   ...mostCommonMarkdownCollectionConfig,
@@ -1438,7 +1440,6 @@ export const pages = {
   label_singular: COLLECTIONS.pages.label_singular,
   icon: "description",
   thumbnail: ["preview.image.src", "metadata.image.src"],
-  // TODO: check if it works
   slug: "{{name | localize}}", // This allows the slug to be localized
   // slug: "{{fields._slug | localize}}",
   reorder: true,
@@ -1448,11 +1449,13 @@ export const pages = {
   // MEDIAS
   media_folder: `/${CONTENT_DIR}/_images`,
   public_folder: "/_images",
+  table_columns: pageTableColumns,
   fields: pageFields,
 };
 export const pagesCollection = {
   ...pages,
-  path: "pages/{{slug}}",
+  // path: "pages/{{slug}}", // NOTE: replaced by folder
+  folder: `${CONTENT_DIR}/{{locale}}/pages`,
   // summary:
   //   "{{name}} {{eleventyNavigation.order | ternary(' (nav ', '')}}{{eleventyNavigation.order}}{{eleventyNavigation.order | ternary(')', '')}}",
   // summary: "{{order | default('x')}} - {{name}}",
@@ -1469,6 +1472,12 @@ export const pagesCollection = {
       field: "order",
       direction: "ascending",
     },
+  },
+  nested: {
+    subfolders: false,
+  },
+  meta: {
+    path: {},
   },
   // view_filters: [
   //   {
@@ -1515,7 +1524,8 @@ export function spreadPageSetup(collectionNameRaw) {
     name: collectionName,
     label,
     label_singular,
-    path: `${collectionName}/{{slug}}`,
+    // path: `${collectionName}/{{slug}}`, // NOTE: replaced by folder
+    folder: `${CONTENT_DIR}/{{locale}}/${collectionName}`,
   };
 }
 // CREATIVE WORKS
@@ -1572,6 +1582,18 @@ export const creativeWorks = {
   label: COLLECTIONS.creativeWorks.label,
   label_singular: COLLECTIONS.creativeWorks.label_singular,
   icon: "wall_art",
+  table_columns: [
+    ...pageTableColumns,
+    { field: "metadata.author", label: "Author" },
+    {
+      field: "{{metadata.datePublished | date('YYYY-MM-DD')}}",
+      label: "Published",
+    },
+    {
+      field: "{{metadata.dateModified | date('YYYY-MM-DD')}}",
+      label: "Modified",
+    },
+  ],
   fields: creativeWorkFields,
 };
 export const creativeWorksCollection = { ...creativeWorks };
@@ -1629,6 +1651,18 @@ export const articles = {
   label: COLLECTIONS.articles.label,
   label_singular: COLLECTIONS.articles.label_singular,
   icon: "ink_pen",
+  table_columns: [
+    ...pageTableColumns,
+    { field: "metadata.author", label: "Author" },
+    {
+      field: "{{metadata.datePublished | date('YYYY-MM-DD')}}",
+      label: "Published",
+    },
+    {
+      field: "{{metadata.dateModified  | date('YYYY-MM-DD')}}",
+      label: "Modified",
+    },
+  ],
   fields: articleFields,
 };
 export const articlesCollection = { ...articles };

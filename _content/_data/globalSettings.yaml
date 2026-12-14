@@ -4,8 +4,12 @@ languages:
   - code: "en"
     status: "published"
     keepUrlPrefix: false
+  - code: "fr"
+    status: "published"
+    keepUrlPrefix: false
 collections:
   - "articles"
   - "events"
+  - "people"
 newTabLinkTypes:
   - "external"

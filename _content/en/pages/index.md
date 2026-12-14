@@ -13,7 +13,12 @@ sections:
     sectionWrapper:
       variant:
         - "palette--contrast"
+eleventyNavigation:
+  add: "Nav"
 order: 1
+preview:
+  image:
+    src: "/_images/device-set_v01_mockup-poko.webp"
 ---
 
 # Title in the body field
