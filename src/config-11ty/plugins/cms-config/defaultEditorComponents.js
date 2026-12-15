@@ -1478,6 +1478,25 @@ const layoutTypeReel = {
   ],
 };
 
+const emailRe = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+
+const parseMailto = (href) => {
+  const qIndex = href.indexOf("?");
+  const addr = qIndex === -1 ? href : href.slice(0, qIndex);
+  if (!emailRe.test(addr)) return null;
+  const advanced = { cc: "", bcc: "", subject: "", body: "" };
+  let hasAdvanced = false;
+  if (qIndex !== -1) {
+    for (const [k, v] of new URLSearchParams(href.slice(qIndex))) {
+      if (k in advanced) {
+        advanced[k] = v;
+        hasAdvanced = true;
+      }
+    }
+  }
+  return { type: "email", url: addr, ...(hasAdvanced ? { advanced } : {}) };
+};
+
 export const link = {
   id: "link",
   label: "Link",
@@ -1668,10 +1687,11 @@ export const link = {
       label: "Content",
       widget: "richtext",
       minimal: true,
+      // multiline: false, // NOTE: This blocks <br> as well which we don't want
       buttons: ["bold", "italic", "strikethrough", "code"],
       editor_components: ["icon", "imageShortcode"],
       required: false,
-      hint: "Optional content to display for the link. Defaults to internal page name or link URL",
+      hint: "Optional content to display for the link. Defaults to internal page name or link URL. Only single line break allowed.",
     },
     {
       name: "otherAttrs",
@@ -1681,7 +1701,34 @@ export const link = {
     },
   ],
   // pattern: /{% link\s+(.*?)\s*%}/,
-  pattern: /{%\s*link\s*([^>]*?)\s*%}(.*?){% endlink %}/,
+  pattern: /{%\s*link\s*([^>]*?)\s*%}(.*?){%\s*endlink\s*%}/,
+  onInsert: ({ selectedText }) => {
+    // TODO: Ideally, we need to detect if the link is internal or external but for now we'll assume external
+    // [content](url) -> {% link url="url", type="external" %}content{% endlink %}
+    const mdLink = selectedText.match(
+      /^\\?\[((?:\\(?!\])|[^\]\\])*)\\?\]\(\s*(<[^>]*>|[^\s)]+)(?:\s+["'][^"']*["'])?\s*\)$/,
+    );
+    if (mdLink) {
+      const url = mdLink[2].replace(/^<|>$/g, "");
+      const mailto = /^mailto:/i.test(url) ? parseMailto(url.slice(7)) : null;
+      const email = emailRe.test(url) ? { type: "email", url } : null;
+      return {
+        content: mdLink[1],
+        linkType: mailto || email || { type: "external", url },
+      };
+    }
+    const mailto = /^mailto:/i.test(selectedText)
+      ? parseMailto(selectedText.slice(7))
+      : null;
+    if (mailto) return { content: "", linkType: mailto };
+    if (emailRe.test(selectedText.trim())) {
+      return {
+        content: "",
+        linkType: { type: "email", url: selectedText.trim() },
+      };
+    }
+    return { content: selectedText };
+  },
   fromBlock: function (match) {
     const argumentsString = match[1] || "";
 
@@ -1705,7 +1752,9 @@ export const link = {
     );
 
     const text = extracted.text || "";
-    const content = match[2] || extracted.content || text;
+    const content = String(
+      match[2] || extracted.content || text,
+    ).replace(/<br\s*\/?>/gi, "\n");
     const url = extracted.url || "";
     const anchor = extracted.anchor || "";
     const download = extracted.download ?? false;
@@ -1736,7 +1785,7 @@ export const link = {
       // Attribute a type if it is not provided
       if (url.startsWith("http") || url.startsWith("www.")) {
         type = "external";
-      } else if (/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(url)) {
+      } else if (emailRe.test(url)) {
         type = "email";
       } else if (isFileUrl(url)) {
         type = "file";
@@ -1776,7 +1825,11 @@ export const link = {
   },
 
   toBlock: function (data) {
-    const content = data?.content || data?.text || "";
+    const content = String(data?.content || data?.text || "")
+      .replace(/\\?\s*\r?\n+\s*/g, "<br>")
+      // `{\%` keeps the tag literal at the nunjucks and markdown layers;
+      // a raw `{% link`/`{% endlink` inside content would truncate the parse
+      .replace(/\{%(\s*(?:end)?link)/g, "{\\%$1");
     let type = data?.linkType?.type;
     const url = data?.linkType?.url;
     const anchor = data?.linkType?.anchor;

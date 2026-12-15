@@ -127,3 +127,62 @@ test("image: styles object sits on attributes, sibling of advanced", () => {
     /\{% image src="x.webp", alt="a", class="squash box", loading="lazy", data-e="1" %\}/,
   );
 });
+
+test("link onInsert: markdown link, mailto and bare email populate fields", () => {
+  assert.deepEqual(mod.link.onInsert({ selectedText: "[Hello](https://x.co)" }), {
+    content: "Hello",
+    linkType: { type: "external", url: "https://x.co" },
+  });
+  assert.deepEqual(
+    mod.link.onInsert({ selectedText: "[Hello email](marc@poko.eco)" }),
+    { content: "Hello email", linkType: { type: "email", url: "marc@poko.eco" } },
+  );
+
+  const mailto = mod.link.onInsert({
+    selectedText: "[C](mailto:a@b.cd?subject=Hi%20X&cc=d@e.f)",
+  });
+  assert.equal(mailto.linkType.type, "email");
+  assert.equal(mailto.linkType.url, "a@b.cd");
+  assert.equal(mailto.linkType.advanced.subject, "Hi X");
+  assert.equal(mailto.linkType.advanced.cc, "d@e.f");
+
+  assert.deepEqual(mod.link.onInsert({ selectedText: "a@b.cd" }), {
+    content: "",
+    linkType: { type: "email", url: "a@b.cd" },
+  });
+  assert.deepEqual(mod.link.onInsert({ selectedText: "plain" }), {
+    content: "plain",
+  });
+});
+
+test("link onInsert: Sveltia-escaped brackets still match", () => {
+  const out = mod.link.onInsert({
+    selectedText: "[Hello Link\\](https://www.poko.eco/)",
+  });
+  assert.equal(out.content, "Hello Link");
+  assert.equal(out.linkType.url, "https://www.poko.eco/");
+});
+
+test("link: content newlines serialize as <br> and parse back", () => {
+  const block = `{% link url="https://x.co", type="external" %}a<br>b{% endlink %}`;
+  const data = mod.link.fromBlock(block.match(mod.link.pattern));
+  assert.equal(data.content, "a\nb");
+  assert.equal(data.linkType.type, "external");
+
+  const out = mod.link.toBlock(data);
+  assert.match(out, /a<br>b\{%\s*endlink\s*%\}/);
+  assert.doesNotMatch(out, /\n/);
+});
+
+test("link: pattern stays inline — multiline content does not match", () => {
+  const multi = `{% link url="x" %}a\n\nb{% endlink %}`;
+  assert.equal(multi.match(mod.link.pattern), null);
+});
+
+test("link: {% endlink %} inside content is escaped on serialize", () => {
+  const out = mod.link.toBlock({
+    content: "a {% endlink %} b",
+    linkType: { type: "external", url: "x" },
+  });
+  assert.match(out, /a \{\\% endlink %\} b\{%\s*endlink\s*%\}$/);
+});
