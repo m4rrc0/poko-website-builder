@@ -285,10 +285,6 @@ export function createRenderer({ getState, constants = {} }) {
       if (found) return found.fn.call(thisArg, partialData);
       const html = await renderNjkPartial(env, name, partialData, c.lang ?? "");
       if (html != null) return html;
-      const fallback = data?.pagePreview
-        ? partials.get("_collectionItem", c.lang ?? "")
-        : null;
-      if (fallback) return fallback.fn.call(thisArg, partialData);
       console.warn(`[cms preview] unknown partial "${name}"`);
       return "";
     },

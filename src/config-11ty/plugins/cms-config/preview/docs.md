@@ -131,7 +131,7 @@ Injects preview styles + registers editor components + `registerPreviewTemplates
 | njk parse error mid-typing           | `renderRichContent` falls back to raw-md render                                                                  | ✓ correct degrade                     |
 | Unknown filter                       | passthrough stub `(v) => v ?? ""` via `njkFilterNames`                                                           | ✓ self-healing                        |
 | Shortcode throws                     | `promisify`/paired wrapper → warn + `""`                                                                         | ✓                                     |
-| Partial missing                      | `""` + warn; `_collectionItem` fallback when `data.pagePreview`; `_sections/catch-error.njk` for `{% section %}` | ✓ mirrors build                       |
+| Partial missing                      | `""` + warn; `_sections/catch-error.njk` for `{% section %}` | ✓ mirrors build                       |
 | Section render throws                | `<p class="cms-preview-error">`                                                                                  | ✓                                     |
 | Layout name missing                  | warn, unwrap; chain depth-capped at 4                                                                            | ✓                                     |
 | Asset unresolvable                   | `""` (alt shown) + warn-once; published manifest url preferred; CMS blob→data-uri async then re-render           | ✓                                     |
