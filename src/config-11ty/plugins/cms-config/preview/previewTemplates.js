@@ -66,15 +66,31 @@ const makePagePreview = (collectionName, render = renderEntryPreview) =>
     },
     render() {
       if (this.noPage) return null;
-      return window.h("div", {
-        className: "cms-page-preview",
-        style: {
-          display: "contents",
-        },
-        dangerouslySetInnerHTML: {
-          __html: sanitizeHtml(this.html ?? ""),
-        },
-      });
+      return window.h(
+        "div",
+        { style: { padding: "0" } },
+        window.h(
+          "p",
+          {
+            className: "small",
+            style: {
+              margin: "0",
+              padding: ".35em .75em",
+              background: "#fff8c5",
+              border: "1px solid #d4a72c",
+              borderRadius: "4px",
+              maxInlineSize: "100%",
+              textAlign: "center",
+            },
+          },
+          "This preview is not 100% accurate yet. Always check the live site after publishing.",
+        ),
+        window.h("div", {
+          className: "cms-page-preview",
+          style: { display: "contents" },
+          dangerouslySetInnerHTML: { __html: sanitizeHtml(this.html ?? "") },
+        }),
+      );
     },
   });
 
