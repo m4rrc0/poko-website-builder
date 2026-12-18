@@ -13,10 +13,11 @@ export default async function (eleventyConfig, pluginOptions) {
 
   // Handler bodies are shared with the CMS preview (handlers.js) — the build
   // just injects Eleventy's real partial/renderContent implementations.
-  const { named, collection, sections } = makePartialHandlers({
-    renderPartial: partialShortcodeFn,
-    renderContent: renderContentFilterFn,
-  });
+  const { named, collection, details, toggle, accordion, sections } =
+    makePartialHandlers({
+      renderPartial: partialShortcodeFn,
+      renderContent: renderContentFilterFn,
+    });
 
   for (const partialName of [...sectionPartialNames, ...otherPartialNames]) {
     await eleventyConfig.addPairedAsyncShortcode(
@@ -25,6 +26,9 @@ export default async function (eleventyConfig, pluginOptions) {
     );
   }
   await eleventyConfig.addPairedAsyncShortcode("collection", collection);
+  await eleventyConfig.addPairedAsyncShortcode("details", details);
+  await eleventyConfig.addPairedAsyncShortcode("toggle", toggle);
+  await eleventyConfig.addPairedAsyncShortcode("accordion", accordion);
   await eleventyConfig.addPairedAsyncShortcode("sections", sections);
 
   // Frontmatter `sections` with no `{% sections %}` placement in the body get

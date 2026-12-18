@@ -319,18 +319,22 @@ export function createNjkEnv({ lang = "", helpers }) {
 
   // ---- section & layout partial shortcodes (handlers shared with the
   // build plugin — see partialShortcodes/handlers.js)
-  const { named, collection, sections } = makePartialHandlers({
-    renderPartial,
-    renderContent: allHelpers.renderContent,
-    // Sveltia "Linking to the Edit Pane": stamp each section's key path so
-    // block roots carry data-key-path — click highlights/scroll-syncs the
-    // field in the Edit Pane. render-structured-section.js does the rest.
-    keyPathFor: (index) => `sections.${index}`,
-  });
+  const { named, collection, details, toggle, accordion, sections } =
+    makePartialHandlers({
+      renderPartial,
+      renderContent: allHelpers.renderContent,
+      // Sveltia "Linking to the Edit Pane": stamp each section's key path so
+      // block roots carry data-key-path — click highlights/scroll-syncs the
+      // field in the Edit Pane. render-structured-section.js does the rest.
+      keyPathFor: (index) => `sections.${index}`,
+    });
   for (const name of [...sectionPartialNames, ...otherPartialNames]) {
     addPaired(name, named(name));
   }
   addPaired("collection", collection);
+  addPaired("details", details);
+  addPaired("toggle", toggle);
+  addPaired("accordion", accordion);
 
   // `{% section %}` — mirrors the deferred plugin in eleventy.config.js:
   // multi-arg deprecated form dispatches to partial(), single object arg

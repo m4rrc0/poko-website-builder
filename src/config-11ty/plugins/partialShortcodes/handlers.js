@@ -70,6 +70,7 @@ export const makePartialHandlers = ({
     content,
     dataManual,
     templateEngineOverride,
+    partialDefaults,
   ) {
     const contentTrimmed = typeof content === "string" ? content.trim() : "";
     const contentRendered = contentTrimmed
@@ -81,10 +82,39 @@ export const makePartialHandlers = ({
     return renderPartial.call(
       this,
       partialName,
-      { content: contentRendered, ...dataManual },
+      { ...partialDefaults, content: contentRendered, ...dataManual },
       templateEngineOverride,
     );
   };
+
+  // Paired shortcodes whose first arg may be a bare positional string —
+  // `{% details "Summary" %}`, `{% accordion "faq" %}` — mapping it to the
+  // partial's primary prop while the kwargs form (`summary="…"`,
+  // `name="…"`) works unchanged. `{% details "T", open=true %}` lands the
+  // kwargs object one slot later; fold it back instead of mistaking it for
+  // a template-engine override.
+  const positionalNamed = (partialName, prop) =>
+    async function (content, dataManual, templateEngineOverride) {
+      const data =
+        typeof dataManual === "string"
+          ? { [prop]: dataManual }
+          : { ...(dataManual ?? {}) };
+      let engine = templateEngineOverride;
+      if (engine && typeof engine === "object") {
+        const { __keywords, ...kwargs } = engine;
+        Object.assign(data, kwargs);
+        engine = undefined;
+      }
+      return renderNamedPartial.call(
+        this,
+        `_${partialName}`,
+        content,
+        data,
+        engine,
+        // Mask page metadata on the disclosure, not in its Markdown body.
+        prop === "summary" ? { summary: "" } : undefined,
+      );
+    };
 
   return {
     renderNamedPartial,
@@ -117,6 +147,12 @@ export const makePartialHandlers = ({
         templateEngineOverride,
       );
     },
+
+    // `details`/`accordion` are registered separately (not via
+    // `otherPartialNames`) for the bare-positional sugar above.
+    details: positionalNamed("details", "summary"),
+    toggle: positionalNamed("toggle", "summary"),
+    accordion: positionalNamed("accordion", "accordionName"),
 
     // Frontmatter-driven sections: dispatches each item in `ctx.sections` to
     // its matching `_${type}` partial, with the same content-rendering
