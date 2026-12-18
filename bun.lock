@@ -16,7 +16,7 @@
         "@mdit/plugin-container": "^0.22.1",
         "@quasibit/eleventy-plugin-sitemap": "^2.2.0",
         "@sindresorhus/slugify": "^2.2.1",
-        "@sveltia/cms": "^5.8.0",
+        "@sveltia/cms": "^5.11.0",
         "@tabler/icons": "^3.34.0",
         "chalk": "^5.4.1",
         "dayjs": "^1.11.13",
@@ -360,7 +360,7 @@
 
     "@speed-highlight/core": ["@speed-highlight/core@1.2.14", "", {}, "sha512-G4ewlBNhUtlLvrJTb88d2mdy2KRijzs4UhnlrOSRT4bmjh/IqNElZa3zkrZ+TC47TwtlDWzVLFADljF1Ijp5hA=="],
 
-    "@sveltia/cms": ["@sveltia/cms@5.8.0", "", { "dependencies": { "@shikijs/langs": "4.6.1", "@shikijs/themes": "4.6.1", "@sindresorhus/transliterate": "^3.1.0", "exifr": "^7.1.3", "immutable": "^5.2.1", "leaflet": "^1.9.4", "pdfjs-dist": "^6.5.438", "svgo": "^4.1.0", "terra-draw": "^1.40.0", "turndown": "^7.2.5" }, "peerDependencies": { "@types/react": "^19.3.3" }, "optionalPeers": ["@types/react"] }, "sha512-WfYwmUeyJ9NpdK8iw8a1jlsMLpr2Nwi0pta542emneQcxhEHiP+4Qdmj5ibMBLWPNYqtFRC06efBIlUvFhSxrQ=="],
+    "@sveltia/cms": ["@sveltia/cms@5.11.0", "", { "dependencies": { "@shikijs/langs": "4.6.1", "@shikijs/themes": "4.6.1", "@sindresorhus/transliterate": "^3.1.0", "exifr": "^7.1.3", "immutable": "^5.2.1", "leaflet": "^1.9.4", "pdfjs-dist": "^6.5.438", "svgo": "^4.1.0", "terra-draw": "^1.41.0", "turndown": "^7.2.5" }, "peerDependencies": { "@types/react": "^19.3.4" }, "optionalPeers": ["@types/react"] }, "sha512-iXjpKbOSTD5fI1w8Cq+Hacl6ilO9Tc335g4294onSDXPNY+yV1sKX3jmvhZaIsk2ZvQvGeR0qQblj4gz3HiIfw=="],
 
     "@tabler/icons": ["@tabler/icons@3.34.0", "", {}, "sha512-jtVqv0JC1WU2TTEBN32D9+R6mc1iEBuPwLnBsWaR02SIEciu9aq5806AWkCHuObhQ4ERhhXErLEK7Fs+tEZxiA=="],
 
@@ -958,7 +958,7 @@
 
     "svgo": ["svgo@4.1.0", "", { "dependencies": { "commander": "^11.1.0", "css-select": "^6.0.0", "css-tree": "^3.0.1", "css-what": "^7.0.0", "csso": "^5.0.5", "picocolors": "^1.1.1", "sax": "1.6.1" }, "bin": { "svgo": "bin/svgo.js" } }, "sha512-bkxnTg1kSU0guhIBmibA6UUhrQmPVA1XsQLN+ylCd+UWzbnLkySOcXpyk1mrl05f+pcaCx2eHb+sp6BgMZWX+Q=="],
 
-    "terra-draw": ["terra-draw@1.40.0", "", {}, "sha512-HMq/Eo0pU5nAm+KqKYYCoTChenh5PWXOFguIwIM1+w6jy7+smBElC3a7NRRqLGBb9oq/zOVZYypFUMui+JeqIA=="],
+    "terra-draw": ["terra-draw@1.41.0", "", {}, "sha512-HdL+yqMPMumcyNmaRAOwsjzrF+LTC4mxZ36YV4/5iEXXKVpp3aiQfAJpHbvSvQXDnZvG8a9EDkV4lUfAk2txSQ=="],
 
     "tinyexec": ["tinyexec@1.0.1", "", {}, "sha512-5uC6DDlmeqiOwCPmK9jMSdOuZTh8bU39Ys6yidB+UTt5hfZUPGAypSgFRiEp+jbi9qH40BLDvy85jIU88wKSqw=="],
 
