@@ -128,6 +128,123 @@ test("image: styles object sits on attributes, sibling of advanced", () => {
   );
 });
 
+test("accordion: fromBlock parses name, utilities and details items", () => {
+  const block = `{% accordion accordionName="faq", tag="section", class="bleed", data-x="1" %}
+{% details summary="First", open=true, tag="div", class="note" %}
+Content one
+{% enddetails %}
+{% details "Second", class="warn" %}
+Content two
+{% enddetails %}
+{% endaccordion %}`;
+  const m = block.match(mod.accordion.pattern);
+  const data = mod.accordion.fromBlock(m);
+
+  assert.equal(data.exclusive.name, "faq");
+  assert.equal(data.utilities.tag, "section");
+  assert.equal(data.utilities.class, "bleed");
+  assert.equal(data.utilities.attributes, 'data-x="1"');
+
+  assert.equal(data.items.length, 2);
+  assert.equal(data.items[0].summary, "First");
+  assert.equal(data.items[0].open, true);
+  assert.equal(data.items[0].content, "Content one");
+  assert.equal(data.items[0].utilities.tag, "div");
+  assert.equal(data.items[0].utilities.class, "note");
+  // positional summary form
+  assert.equal(data.items[1].summary, "Second");
+  assert.equal(data.items[1].utilities.class, "warn");
+});
+
+test("accordion: toBlock serializes canonical markup", () => {
+  const out = mod.accordion.toBlock({
+    exclusive: { name: "faq" },
+    utilities: { tag: "section", class: "bleed" },
+    items: [
+      { summary: "Q1", content: "A1", open: true, utilities: { tag: "div" } },
+      { summary: "Q2", content: "A2" },
+    ],
+  });
+  assert.match(out, /^\{% accordion accordionName="faq", tag="section", class="bleed" %\}/);
+  assert.match(
+    out,
+    /\{% details summary="Q1", open=true, tag="div" %\}\nA1\n\{% enddetails %\}/,
+  );
+  assert.match(out, /\{% details summary="Q2" %\}\nA2\n\{% enddetails %\}/);
+  assert.match(out, /\{% endaccordion %\}$/);
+});
+
+test("accordion: bare accordion with no name emits no accordionName attr", () => {
+  const out = mod.accordion.toBlock({
+    items: [{ summary: "Q", content: "A" }],
+  });
+  assert.match(out, /\{% accordion %\}/);
+  assert.doesNotMatch(out, /accordionName=/);
+});
+
+test("accordion: summary quotes are escaped and parse back", () => {
+  const out = mod.accordion.toBlock({
+    items: [{ summary: 'Say "hi" there', content: "A" }],
+  });
+  const m = out.match(mod.accordion.pattern);
+  const data = mod.accordion.fromBlock(m);
+  assert.equal(data.items[0].summary, 'Say "hi" there');
+});
+
+test("accordion: percent signs in summaries preserve every item on re-save", () => {
+  const items = [
+    { summary: "50% off", content: "First" },
+    { summary: 'Show "100%" and %} literally', content: "Second", open: true },
+    { summary: "Plain", content: "Third" },
+  ];
+  const block = mod.accordion.toBlock({ items });
+  const parsed = mod.accordion.fromBlock(block.match(mod.accordion.pattern));
+  assert.deepEqual(parsed.items, items);
+  assert.equal(mod.accordion.toBlock(parsed), block);
+});
+
+test("toggle: fromBlock parses kwargs, positional and positional+kwargs", () => {
+  const m = `{% toggle summary="Q", open=true, accordionName="g", tag="div", class="note", data-x="1" %}
+Body
+{% endtoggle %}`.match(mod.toggle.pattern);
+  const data = mod.toggle.fromBlock(m);
+
+  assert.equal(data.summary, "Q");
+  assert.equal(data.open, true);
+  assert.equal(data.accordionName, "g");
+  assert.equal(data.content, "Body");
+  assert.equal(data.utilities.tag, "div");
+  assert.equal(data.utilities.class, "note");
+  assert.equal(data.utilities.attributes, 'data-x="1"');
+
+  const pos = `{% toggle "Positional", open=true %}\nBody\n{% endtoggle %}`.match(
+    mod.toggle.pattern,
+  );
+  const posData = mod.toggle.fromBlock(pos);
+  assert.equal(posData.summary, "Positional");
+  assert.equal(posData.open, true);
+});
+
+test("toggle: toBlock serializes canonical markup", () => {
+  const out = mod.toggle.toBlock({
+    summary: "Q",
+    content: "A",
+    open: true,
+    accordionName: "g",
+    utilities: { tag: "div", class: "note" },
+  });
+  assert.equal(
+    out,
+    '{% toggle summary="Q", open=true, accordionName="g", tag="div", class="note" %}\nA\n{% endtoggle %}',
+  );
+});
+
+test("toggle: inline match inside a list item line", () => {
+  const line = `- {% toggle summary="Q" %}body{% endtoggle %} and text`;
+  const m = line.match(mod.toggle.pattern);
+  assert.equal(mod.toggle.fromBlock(m).summary, "Q");
+});
+
 test("link onInsert: markdown link, mailto and bare email populate fields", () => {
   assert.deepEqual(mod.link.onInsert({ selectedText: "[Hello](https://x.co)" }), {
     content: "Hello",

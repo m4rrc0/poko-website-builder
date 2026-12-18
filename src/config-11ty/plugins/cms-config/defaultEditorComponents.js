@@ -2428,6 +2428,315 @@ export const gallery = {
   },
 };
 
+// Utilities field variant for `{% details %}`/`{% toggle %}` items —
+// `tag` can't rename the element (always <details>) so the partial
+// consumes it to wrap the content below the summary.
+const detailsItemAttributesField = {
+  ...utilitiesField,
+  fields: utilitiesField.fields.map((f) =>
+    f.name === "tag"
+      ? {
+          ...f,
+          hint: "Wraps the item's content below the summary (`tag` kwarg).",
+        }
+      : f,
+  ),
+};
+
+// Shared item parse for `{% details %}`/`{% toggle %}` children —
+// attrs + inner content → `{ summary, content, open?, utilities? }`.
+// A leading quoted literal is the positional summary form the partials
+// also accept (`{% details "Title", … %}`). `extraNames` are additional
+// flat kwargs copied onto the result (e.g. toggle's `accordionName`).
+const parseDetailsItem = (m, extraNames = []) => {
+  let attrsStr = m[1] || "";
+  let positional;
+  const pos = attrsStr.match(
+    /^\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')\s*,?\s*/,
+  );
+  if (pos) {
+    positional = fromQuotableString(pos[1].slice(1, -1));
+    attrsStr = attrsStr.slice(pos[0].length);
+  }
+  const { extracted: item, remaining: itemRest } = extractAttributes(attrsStr, [
+    "summary",
+    "open",
+    "class",
+    "tag",
+    ...extraNames,
+  ]);
+  const { class: itemFree, utilities: itemUtils } = splitClassTokens(
+    item.class,
+  );
+  const itemStyles = {
+    ...(itemUtils || {}),
+    ...(itemFree ? { class: itemFree } : {}),
+    ...(item.tag ? { tag: item.tag } : {}),
+    ...(itemRest ? { attributes: itemRest } : {}),
+  };
+  return {
+    summary: item.summary ? fromQuotableString(item.summary) : positional || "",
+    content: m[2].trim(),
+    ...(item.open === true || item.open === "true" ? { open: true } : {}),
+    ...Object.fromEntries(
+      extraNames.filter((n) => item[n]).map((n) => [n, item[n]]),
+    ),
+    ...(Object.keys(itemStyles).length ? { utilities: itemStyles } : {}),
+  };
+};
+
+// Shared item serialize: `{ summary, open?, utilities? }` →
+// `summary="…", open=true, <extra>, tag="…", class="…", <rest>` kwargs.
+const buildDetailsItemAttrs = (item, extra = {}) => {
+  const { summary, open, utilities: iu } = item || {};
+  return [
+    `summary="${toQuotableString(summary) || ""}"`,
+    njkAttrsStringFromObj({
+      ...(open ? { open: true } : {}),
+      ...extra,
+      ...(iu?.tag ? { tag: iu.tag } : {}),
+      class: classListFromUtilities(iu) || undefined,
+    }),
+    iu?.attributes,
+  ]
+    .filter(Boolean)
+    .join(", ");
+};
+
+export const accordion = {
+  id: "accordion",
+  label: "Accordion",
+  icon: "list_arrow",
+  trigger: "button",
+  fields: [
+    {
+      name: "items",
+      label: "Items",
+      widget: "list",
+      required: true,
+      summary: "{{summary | truncate(50)}}",
+      default: [
+        {
+          summary: "",
+          content: "",
+        },
+      ],
+      fields: [
+        {
+          name: "summary",
+          label: "Summary",
+          widget: "string",
+          required: true,
+          i18n: true,
+          hint: "The title of the accordion item (`<summary>` tag)",
+        },
+        {
+          name: "content",
+          label: "Content",
+          widget: "richtext",
+          required: true,
+          i18n: true,
+        },
+        {
+          name: "open",
+          label: "Make open by default",
+          widget: "boolean",
+          default: false,
+        },
+        {
+          ...detailsItemAttributesField,
+          label: "Item Styles & Attributes",
+        },
+      ],
+    },
+    {
+      name: "exclusive",
+      label: "Exclusive Grouping",
+      summary: "{{name}}",
+      widget: "object",
+      required: false,
+      collapsed: true,
+      i18n: true,
+      fields: [
+        {
+          name: "name",
+          label: "Group Name",
+          widget: "string",
+          required: true,
+          pattern: [
+            "^[a-zA-Z0-9_-]+$",
+            "Group name must contain only letters, numbers, underscores, and hyphens",
+          ],
+        },
+      ],
+    },
+    {
+      ...utilitiesField,
+      label: "Accordion Styles & Attributes",
+    },
+  ],
+  pattern:
+    /^{%\s*accordion\s*([^>]*?)\s*%}\s*([\S\s]*?)\s*{%\s*endaccordion\s*%}$/ms,
+  fromBlock: function (match) {
+    const { extracted, remaining } = extractAttributes(match[1], [
+      "accordionName",
+      "class",
+      "tag",
+    ]);
+    const { class: freeClass, utilities } = splitClassTokens(extracted.class);
+    const styles = {
+      ...(utilities || {}),
+      ...(freeClass ? { class: freeClass } : {}),
+      ...(extracted.tag ? { tag: extracted.tag } : {}),
+      ...(remaining ? { attributes: remaining } : {}),
+    };
+
+    const items = [
+      ...(match[2] || "").matchAll(
+        // Only an unquoted %} ends the opening tag; keep quoted values intact.
+        /{%\s*details\b((?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^"'])*?)%}([\s\S]*?){%\s*enddetails\s*%}/g,
+      ),
+    ].map((m) => parseDetailsItem(m));
+
+    return {
+      ...(extracted.accordionName
+        ? { exclusive: { name: extracted.accordionName } }
+        : {}),
+      ...(Object.keys(styles).length ? { utilities: styles } : {}),
+      items,
+    };
+  },
+  toBlock: function (data) {
+    const { exclusive, utilities } = data || {};
+    const accAttrs = [
+      njkAttrsStringFromObj({
+        ...(exclusive?.name ? { accordionName: exclusive.name } : {}),
+        ...(utilities?.tag ? { tag: utilities.tag } : {}),
+        class: classListFromUtilities(utilities) || undefined,
+      }),
+      utilities?.attributes,
+    ]
+      .filter(Boolean)
+      .join(", ");
+
+    const items = (data?.items || [])
+      .filter((item) => item?.summary || item?.content)
+      .map((item) => {
+        // Same protection as `{% link %}`'s end-tag escape.
+        const body = (item?.content || "").replaceAll(
+          "{% enddetails %}",
+          "{\\% enddetails %}",
+        );
+        return `{% details ${buildDetailsItemAttrs(item)} %}\n${body}\n{% enddetails %}`;
+      })
+      .join("\n");
+
+    return `{% accordion${accAttrs ? " " + accAttrs : ""} %}\n${items}\n{% endaccordion %}`;
+  },
+  // Editor-card preview: literal <details> markup — `name`/`open` and the
+  // item `tag` content-wrap land like `_details`/`_accordion` output.
+  toPreview: function (data) {
+    const name = data?.exclusive?.name;
+    const cls = ["accordion", classListFromUtilities(data?.utilities)]
+      .filter(Boolean)
+      .join(" ");
+    const items = (data?.items || [])
+      .map((item) => {
+        const iu = item?.utilities;
+        const body = iu?.tag
+          ? `<${iu.tag}>${item?.content || ""}</${iu.tag}>`
+          : item?.content || "";
+        return `<details${name ? ` name="${name}"` : ""}${item?.open ? " open" : ""}><summary>${item?.summary || ""}</summary>${body}</details>`;
+      })
+      .join("\n");
+    return `<div class="${cls}">\n${items}\n</div>`;
+  },
+};
+
+// `{% toggle %}` — the inline-droppable sibling of `{% details %}`:
+// same fields, meant to sit inside list items (`- {% toggle %}`) where
+// `_toggle`'s single-line emit produces <li><details>. `accordionName`
+// is a flat string here (per-item opt-in to an exclusive group).
+export const toggle = {
+  id: "toggle",
+  label: "Toggle",
+  icon: "expand_circle_down",
+  mode: "block",
+  trigger: "button",
+  summary: "{{summary | truncate(30)}}",
+  fields: [
+    {
+      name: "summary",
+      label: "Toggle Header",
+      widget: "richtext",
+      minimal: true,
+      buttons: [
+        "bold",
+        "italic",
+        "strikethrough",
+        "code",
+        "heading-one",
+        "heading-two",
+        "heading-three",
+        "heading-four",
+        "heading-five",
+        "heading-six",
+      ],
+      editor_components: ["icon", "curlyAttrs"],
+      required: true,
+      i18n: true,
+      hint: "The clickable title (`<summary>` tag)",
+    },
+    {
+      name: "content",
+      label: "Content",
+      widget: "richtext",
+      required: true,
+      i18n: true,
+    },
+    {
+      name: "open",
+      label: "Open by default",
+      widget: "boolean",
+      default: false,
+    },
+    {
+      name: "accordionName",
+      label: "Exclusive Group Name",
+      widget: "hidden",
+      required: false,
+      pattern: [
+        "^[a-zA-Z0-9_-]+$",
+        "Group name must contain only letters, numbers, underscores, and hyphens",
+      ],
+      hint: "Set → toggles sharing the name form an exclusive group (only one open at a time).",
+    },
+    detailsItemAttributesField,
+  ],
+  pattern: /{%\s*toggle\s*([^>]*?)\s*%}([\S\s]*?){%\s*endtoggle\s*%}/,
+  onInsert: ({ selectedText }) => ({ summary: selectedText }),
+  fromBlock: function (match) {
+    return parseDetailsItem(match, ["accordionName"]);
+  },
+  toBlock: function (data) {
+    const { accordionName, content } = data || {};
+    // Same protection as `{% link %}`'s end-tag escape.
+    const body = (content || "").replaceAll(
+      "{% endtoggle %}",
+      "{\\% endtoggle %}",
+    );
+    return `{% toggle ${buildDetailsItemAttrs(data, { accordionName })} %}\n${body}\n{% endtoggle %}`;
+  },
+  // Editor-card preview: literal <details> markup like `_toggle` emits.
+  toPreview: function (data) {
+    const iu = data?.utilities;
+    const body = iu?.tag
+      ? `<${iu.tag}>${data?.content || ""}</${iu.tag}>`
+      : data?.content || "";
+    return `<details${data?.accordionName ? ` name="${data.accordionName}"` : ""}${data?.open ? " open" : ""}><summary>${data?.summary || ""}</summary>${body}</details>`;
+  },
+};
+
 export const embedShortcode = {
   id: "embedShortcode",
   label: "Embed",
