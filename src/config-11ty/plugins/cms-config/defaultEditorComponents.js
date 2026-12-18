@@ -1125,7 +1125,7 @@ const buildSectionWrapperString = (sectionWrapper) => {
  */
 const sectionWrapperField = commonAttributesField({
   name: "sectionWrapper",
-  label: "Section — Styles & Attributes",
+  label: "Section Styles & Attributes",
   hint: "Utility classes, custom class, tag and raw attributes applied to the outer section element",
   i18n: true,
 });
@@ -1267,7 +1267,10 @@ const sectionHeaderField = (parentCompName) => ({
       i18n: true,
       // editor_components: ec(parentCompName),
     },
-    utilitiesField,
+    {
+      ...utilitiesField,
+      label: "Header Styles & Attributes",
+    },
   ],
 });
 const sectionFooterField = (parentCompName) => ({
@@ -1287,7 +1290,10 @@ const sectionFooterField = (parentCompName) => ({
       i18n: true,
       // editor_components: ec(parentCompName),
     },
-    utilitiesField,
+    {
+      ...utilitiesField,
+      label: "Footer Styles & Attributes",
+    },
   ],
 });
 
@@ -1752,9 +1758,10 @@ export const link = {
     );
 
     const text = extracted.text || "";
-    const content = String(
-      match[2] || extracted.content || text,
-    ).replace(/<br\s*\/?>/gi, "\n");
+    const content = String(match[2] || extracted.content || text).replace(
+      /<br\s*\/?>/gi,
+      "\n",
+    );
     const url = extracted.url || "";
     const anchor = extracted.anchor || "";
     const download = extracted.download ?? false;
@@ -2000,7 +2007,8 @@ export const icon = {
     ]
       .filter(Boolean)
       .join(" ");
-    const otherAttrs = data?.icon?.utilities?.attributes ?? data?.icon?.otherAttrs;
+    const otherAttrs =
+      data?.icon?.utilities?.attributes ?? data?.icon?.otherAttrs;
 
     const parts = [`"${iconLib}:${iconName}"`];
 
@@ -2212,15 +2220,8 @@ export const imageShortcode = {
   toBlock: function (data) {
     const { src, attributes } = data;
     const { alt, aspectRatio, width, utilities, advanced } = attributes || {};
-    const {
-      id,
-      title,
-      loading,
-      objectPosition,
-      objectFit,
-      noLqip,
-      wrapper,
-    } = advanced || {};
+    const { id, title, loading, objectPosition, objectFit, noLqip, wrapper } =
+      advanced || {};
     const mergedImageClass = classListFromUtilities(utilities);
     const rawAttrs = utilities?.attributes;
 
@@ -2259,26 +2260,6 @@ export const gallery = {
       widget: "image",
       required: true,
       multiple: true,
-    },
-    utilitiesField,
-    {
-      name: "layoutOptions",
-      label: "Layout Options",
-      hint: "Manually select a layout and related options",
-      widget: "object",
-      required: false,
-      collapsed: true,
-      i18n: true,
-      types: [
-        layoutTypeFlow,
-        layoutTypeSwitcher,
-        layoutTypeFixedFluid,
-        layoutTypeGridFluid,
-        layoutTypeCluster,
-        layoutTypeFauxMasonry,
-        layoutTypeReel,
-        layoutTypeNone,
-      ],
     },
     {
       name: "imageOptions",
@@ -2348,6 +2329,29 @@ export const gallery = {
           hint: "HTML tag wrapping every image; leave empty for the gallery default (div).",
         },
       ],
+    },
+    {
+      name: "layoutOptions",
+      label: "Layout Options",
+      hint: "Manually select a layout and related options",
+      widget: "object",
+      required: false,
+      collapsed: true,
+      i18n: true,
+      types: [
+        layoutTypeFlow,
+        layoutTypeSwitcher,
+        layoutTypeFixedFluid,
+        layoutTypeGridFluid,
+        layoutTypeCluster,
+        layoutTypeFauxMasonry,
+        layoutTypeReel,
+        layoutTypeNone,
+      ],
+    },
+    {
+      ...utilitiesField,
+      label: "Gallery Styles & Attributes",
     },
   ],
   pattern:
@@ -3713,7 +3717,10 @@ export const sectionFlow = {
           required: false,
           // editor_components: ec("sectionFlow"),
         },
-        utilitiesField,
+        {
+          ...utilitiesField,
+          label: "Item Styles & Attributes",
+        },
       ],
     },
     {
@@ -3726,7 +3733,10 @@ export const sectionFlow = {
       i18n: true,
       types: [layoutTypeFlow, layoutTypeNone],
     },
-    utilitiesField,
+    {
+      ...utilitiesField,
+      label: "Group Styles & Attributes",
+    },
     sectionFooterField("sectionFlow"),
     sectionWrapperField,
   ],
@@ -3798,7 +3808,10 @@ export const sectionGrid = {
           required: false,
           // editor_components: ec("sectionGrid"),
         },
-        utilitiesField,
+        {
+          ...utilitiesField,
+          label: "Item Styles & Attributes",
+        },
       ],
     },
     {
@@ -3819,7 +3832,10 @@ export const sectionGrid = {
         layoutTypeNone,
       ],
     },
-    utilitiesField,
+    {
+      ...utilitiesField,
+      label: "Group Styles & Attributes",
+    },
     sectionFooterField("sectionGrid"),
     sectionWrapperField,
     // {
@@ -3901,7 +3917,10 @@ export const sectionTwoColumns = {
           required: false,
           // editor_components: ec("sectionTwoColumns"),
         },
-        utilitiesField,
+        {
+          ...utilitiesField,
+          label: "Item Styles & Attributes",
+        },
       ],
     },
     {
@@ -3920,7 +3939,10 @@ export const sectionTwoColumns = {
           required: false,
           // editor_components: ec("sectionTwoColumns"),
         },
-        utilitiesField,
+        {
+          ...utilitiesField,
+          label: "Item Styles & Attributes",
+        },
       ],
     },
     {
@@ -3933,7 +3955,10 @@ export const sectionTwoColumns = {
       i18n: true,
       types: [layoutTypeSwitcher, layoutTypeFixedFluid, layoutTypeNone],
     },
-    utilitiesField,
+    {
+      ...utilitiesField,
+      label: "Group Styles & Attributes",
+    },
     sectionFooterField("sectionTwoColumns"),
     sectionWrapperField,
   ],
@@ -4011,7 +4036,10 @@ export const sectionReel = {
           required: false,
           // editor_components: ec("sectionReel"),
         },
-        utilitiesField,
+        {
+          ...utilitiesField,
+          label: "Item Styles & Attributes",
+        },
       ],
     },
     {
@@ -4024,7 +4052,10 @@ export const sectionReel = {
       i18n: true,
       types: [layoutTypeReel, layoutTypeNone],
     },
-    utilitiesField,
+    {
+      ...utilitiesField,
+      label: "Group Styles & Attributes",
+    },
     sectionFooterField("sectionReel"),
     sectionWrapperField,
   ],
@@ -4321,7 +4352,10 @@ export const sectionCollection = {
         layoutTypeNone,
       ],
     },
-    utilitiesField,
+    {
+      ...utilitiesField,
+      label: "Group Styles & Attributes",
+    },
     {
       name: "itemPartial",
       label: "Item Partial",
@@ -4427,7 +4461,10 @@ export const sectionBuilder = {
               label: "Content",
               widget: "richtext",
             },
-            utilitiesField,
+            {
+              ...utilitiesField,
+              label: "Area Styles & Attributes",
+            },
           ],
         },
         {
@@ -4450,7 +4487,10 @@ export const sectionBuilder = {
                   required: false,
                   editor_components: ec("sectionBuilder"),
                 },
-                utilitiesField,
+                {
+                  ...utilitiesField,
+                  label: "Column Styles & Attributes",
+                },
               ],
             },
             {
@@ -4469,10 +4509,16 @@ export const sectionBuilder = {
                   required: false,
                   editor_components: ec("sectionBuilder"),
                 },
-                utilitiesField,
+                {
+                  ...utilitiesField,
+                  label: "Column Styles & Attributes",
+                },
               ],
             },
-            utilitiesField,
+            {
+              ...utilitiesField,
+              label: "Group Styles & Attributes",
+            },
             {
               name: "layoutOptions",
               label: "Layout Options",
@@ -4506,10 +4552,16 @@ export const sectionBuilder = {
                   required: false,
                   editor_components: ec("sectionBuilder"),
                 },
-                utilitiesField,
+                {
+                  ...utilitiesField,
+                  label: "Item Styles & Attributes",
+                },
               ],
             },
-            utilitiesField,
+            {
+              ...utilitiesField,
+              label: "Group Styles & Attributes",
+            },
             {
               name: "layoutOptions",
               label: "Layout Options",
@@ -4692,7 +4744,10 @@ export const sectionBuilder = {
                 keepVisibleField,
               ],
             },
-            utilitiesField,
+            {
+              ...utilitiesField,
+              label: "Group Styles & Attributes",
+            },
             {
               name: "layoutOptions",
               label: "Layout Options",
@@ -4741,10 +4796,16 @@ export const sectionBuilder = {
                   required: false,
                   editor_components: ec("sectionBuilder"),
                 },
-                utilitiesField,
+                {
+                  ...utilitiesField,
+                  label: "Item Styles & Attributes",
+                },
               ],
             },
-            utilitiesField,
+            {
+              ...utilitiesField,
+              label: "Group Styles & Attributes",
+            },
             {
               name: "layoutOptions",
               label: "Layout Options",
@@ -4778,10 +4839,16 @@ export const sectionBuilder = {
                   required: false,
                   editor_components: ec("sectionBuilder"),
                 },
-                utilitiesField,
+                {
+                  ...utilitiesField,
+                  label: "Item Styles & Attributes",
+                },
               ],
             },
-            utilitiesField,
+            {
+              ...utilitiesField,
+              label: "Group Styles & Attributes",
+            },
             {
               name: "layoutOptions",
               label: "Layout Options",
