@@ -280,6 +280,77 @@ test("link onInsert: Sveltia-escaped brackets still match", () => {
   assert.equal(out.linkType.url, "https://www.poko.eco/");
 });
 
+test("link onInsert: selectedMarkdown keeps inline formatting", () => {
+  // Plain selection: the markdown is kept verbatim as `content`
+  assert.deepEqual(
+    mod.link.onInsert({ selectedMarkdown: "some **bold** _em_ `code`" }),
+    { content: "some **bold** _em_ `code`" },
+  );
+
+  // Formatting inside the link text is kept in `content`
+  assert.deepEqual(
+    mod.link.onInsert({ selectedMarkdown: "[**bold** _em_](https://x.co)" }),
+    {
+      content: "**bold** _em_",
+      linkType: { type: "external", url: "https://x.co" },
+    },
+  );
+
+  // selectedMarkdown wins over selectedText when both are present
+  assert.deepEqual(
+    mod.link.onInsert({
+      selectedText: "Click me",
+      selectedMarkdown: "[Click **me**](https://x.co)",
+    }),
+    {
+      content: "Click **me**",
+      linkType: { type: "external", url: "https://x.co" },
+    },
+  );
+
+  // Escaped chars in link text stay escaped — the richtext field unescapes them
+  const esc = mod.link.onInsert({
+    selectedMarkdown: "[a \\*literal\\* b](https://x.co)",
+  });
+  assert.equal(esc.content, "a \\*literal\\* b");
+  assert.equal(esc.linkType.url, "https://x.co");
+});
+
+test("link onInsert: non-link markdown falls through to content verbatim", () => {
+  // A link inside a larger selection isn't split out — the whole selection
+  // becomes the link body, keeping its inline syntax
+  assert.deepEqual(
+    mod.link.onInsert({ selectedMarkdown: "click [here](https://x) now" }),
+    { content: "click [here](https://x) now" },
+  );
+
+  // Reference-style links don't match the inline form — kept as-is
+  assert.deepEqual(mod.link.onInsert({ selectedMarkdown: "[text][ref]" }), {
+    content: "[text][ref]",
+  });
+
+  // An image isn't a link — kept as-is
+  assert.deepEqual(mod.link.onInsert({ selectedMarkdown: "![alt](img.webp)" }), {
+    content: "![alt](img.webp)",
+  });
+});
+
+test("link onInsert: formatted selection round-trips through toBlock", () => {
+  const data = mod.link.onInsert({
+    selectedMarkdown: "[**bold** and `code`](https://x.co)",
+  });
+  assert.equal(
+    mod.link.toBlock(data),
+    '{% link url="https://x.co", type="external" %}**bold** and `code`{% endlink %}',
+  );
+
+  // Multi-block selection: block syntax goes to content, toBlock flattens it
+  const multi = mod.link.toBlock(
+    mod.link.onInsert({ selectedMarkdown: "a **bold**\n\nb" }),
+  );
+  assert.match(multi, /a \*\*bold\*\*<br>b\{% endlink %\}/);
+});
+
 test("link: content newlines serialize as <br> and parse back", () => {
   const block = `{% link url="https://x.co", type="external" %}a<br>b{% endlink %}`;
   const data = mod.link.fromBlock(block.match(mod.link.pattern));

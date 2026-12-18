@@ -1,19 +1,15 @@
 ---
-translationKey: "test-table"
+translationKey: "tests/details"
 lang: "en"
-createdAt: "2026-12-13T13:18:00.000Z"
+createdAt: "2026-12-18T16:19:00.000Z"
 ldType: "WebPage"
-name: "Test Table"
-order: 4
+name: "Details"
+order: 5
 ---
 
-# Md Tables
+# Details aka Toggles and Accordions
 
 ***
-
-| Col 1 | Col 2 |
-| --- | --- |
-| Awe | some |
 
 {% toggle summary="## Toggle _title_ {.poko .h4}" %}
 simplest toggle test

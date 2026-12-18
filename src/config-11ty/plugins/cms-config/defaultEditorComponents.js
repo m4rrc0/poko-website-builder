@@ -1708,10 +1708,11 @@ export const link = {
   ],
   // pattern: /{% link\s+(.*?)\s*%}/,
   pattern: /{%\s*link\s*([^>]*?)\s*%}(.*?){%\s*endlink\s*%}/,
-  onInsert: ({ selectedText }) => {
+  onInsert: ({ selectedText, selectedMarkdown }) => {
+    const selected = selectedMarkdown || selectedText;
     // TODO: Ideally, we need to detect if the link is internal or external but for now we'll assume external
     // [content](url) -> {% link url="url", type="external" %}content{% endlink %}
-    const mdLink = selectedText.match(
+    const mdLink = selected.match(
       /^\\?\[((?:\\(?!\])|[^\]\\])*)\\?\]\(\s*(<[^>]*>|[^\s)]+)(?:\s+["'][^"']*["'])?\s*\)$/,
     );
     if (mdLink) {
@@ -1723,17 +1724,17 @@ export const link = {
         linkType: mailto || email || { type: "external", url },
       };
     }
-    const mailto = /^mailto:/i.test(selectedText)
-      ? parseMailto(selectedText.slice(7))
+    const mailto = /^mailto:/i.test(selected)
+      ? parseMailto(selected.slice(7))
       : null;
     if (mailto) return { content: "", linkType: mailto };
-    if (emailRe.test(selectedText.trim())) {
+    if (emailRe.test(selected.trim())) {
       return {
         content: "",
-        linkType: { type: "email", url: selectedText.trim() },
+        linkType: { type: "email", url: selected.trim() },
       };
     }
-    return { content: selectedText };
+    return { content: selected };
   },
   fromBlock: function (match) {
     const argumentsString = match[1] || "";
@@ -2518,6 +2519,7 @@ export const accordion = {
       label: "Items",
       widget: "list",
       required: true,
+      collapsed: true,
       summary: "{{summary | truncate(50)}}",
       default: [
         {
