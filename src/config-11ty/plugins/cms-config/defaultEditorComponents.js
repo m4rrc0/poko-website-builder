@@ -355,6 +355,23 @@ const extractAttributes = (attributesString, propNames) => {
   return { extracted, remaining };
 };
 
+// Quote-aware `{% … %}` attribute run: a `"`/`'` opens a quoted span
+// (escape-aware), every other char is literal — so a tag ends only at an
+// *unquoted* `%}`, never at `%`, `>` or `%}` inside values. The former
+// `[^%]`/`[^>]` boundaries silently dropped or truncated such values.
+const NJK_ATTRS = String.raw`(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^"'])*?`;
+
+// `{% tag [attrs] %}` — group 1 captures the attr run (possibly empty).
+const njkTag = (tagName, flags = "") =>
+  new RegExp(`{%\\s*${tagName}\\b(${NJK_ATTRS})%}`, flags);
+
+// `{% tag [attrs] %} body {% endtag %}` — groups: (1) attrs, (2) body.
+const njkPairedTag = (tagName, flags = "", anchored = false) =>
+  new RegExp(
+    `${anchored ? "^" : ""}{%\\s*${tagName}\\b(${NJK_ATTRS})%}\\s*([\\s\\S]*?)\\s*{%\\s*end${tagName}\\s*%}${anchored ? "$" : ""}`,
+    flags,
+  );
+
 /**
  * Extracts attributes and content from a paired Nunjucks tag
  * @param {string} contentString - The string to search in
@@ -365,12 +382,7 @@ const extractWithNunjucksTag = (contentString, tagName) => {
   if (!contentString) return null;
 
   // Matches: {% tagName [attributes] %} content {% endtagName %}
-  const regex = new RegExp(
-    `{%\\s*${tagName}(?:\\s+([^%]*?))?\\s*%}\\s*([\\s\\S]*?)\\s*{%\\s*end${tagName}\\s*%}`,
-    "ms",
-  );
-
-  const match = contentString.match(regex);
+  const match = contentString.match(njkPairedTag(tagName, "ms"));
   if (!match) return null;
 
   return {
@@ -383,10 +395,7 @@ const extractWithNunjucksTag = (contentString, tagName) => {
 const extractAllWithNunjucksTag = (contentString, tagName) => {
   if (!contentString) return [];
 
-  const regex = new RegExp(
-    `{%\\s*${tagName}(?:\\s+([^%]*?))?\\s*%}\\s*([\\s\\S]*?)\\s*{%\\s*end${tagName}\\s*%}`,
-    "gms",
-  );
+  const regex = njkPairedTag(tagName, "gms");
 
   const results = [];
   let match;
@@ -428,10 +437,7 @@ const extractAllSectionAreaDataMultipleTags = (contentString, tagNames) => {
   const allMatches = [];
 
   tagNames.forEach((tagName) => {
-    const regex = new RegExp(
-      `{%\\s*${tagName}(?:\\s+([^%]*?))?\\s*%}\\s*([\\s\\S]*?)\\s*{%\\s*end${tagName}\\s*%}`,
-      "gms",
-    );
+    const regex = njkPairedTag(tagName, "gms");
 
     let match;
     while ((match = regex.exec(contentString)) !== null) {
@@ -1707,7 +1713,7 @@ export const link = {
     },
   ],
   // pattern: /{% link\s+(.*?)\s*%}/,
-  pattern: /{%\s*link\s*([^>]*?)\s*%}(.*?){%\s*endlink\s*%}/,
+  pattern: new RegExp(`{%\\s*link\\b(${NJK_ATTRS})%}(.*?){%\\s*endlink\\s*%}`),
   onInsert: ({ selectedText, selectedMarkdown }) => {
     const selected = selectedMarkdown || selectedText;
     // TODO: Ideally, we need to detect if the link is internal or external but for now we'll assume external
@@ -1958,7 +1964,7 @@ export const icon = {
     },
   ],
   // Match example: {% icon "tablerOutline:layout-bottombar", width="50", height="50", class="", ...other attrs %}
-  pattern: /{% icon\s+"([^"]+)"(.*?)\s*%}/,
+  pattern: new RegExp(`{%\\s*icon\\s+"([^"]+)"(${NJK_ATTRS})%}`),
   fromBlock: function (match) {
     const iconId = match[1] || "";
     let [iconLib = "", iconName = ""] = iconId.split(":");
@@ -2155,7 +2161,7 @@ export const imageShortcode = {
       ],
     },
   ],
-  pattern: /{% image\s+(.*?)\s*%}/,
+  pattern: njkTag("image"),
   fromBlock: function (match) {
     // Parse the arguments from the captured string
     const argumentsString = match[1];
@@ -2355,16 +2361,13 @@ export const gallery = {
       label: "Gallery Styles & Attributes",
     },
   ],
-  pattern:
-    /^{%\s*gallery\s*([^>]*?)\s*%}\s*([\S\s]*?)\s*{%\s*endgallery\s*%}$/ms,
+  pattern: njkPairedTag("gallery", "ms", true),
   fromBlock: function (match) {
     const { utilities, layoutOptions } = parseLayoutAttrs(
       match[1],
       GALLERY_LAYOUT_KEYS,
     );
-    const imageTags = [
-      ...(match[2] || "").matchAll(/{%\s*image\s+([^%]*?)\s*%}/g),
-    ];
+    const imageTags = [...(match[2] || "").matchAll(njkTag("image", "g"))];
     const images = [];
     let imageOptions;
     for (const m of imageTags) {
@@ -2581,8 +2584,7 @@ export const accordion = {
       label: "Accordion Styles & Attributes",
     },
   ],
-  pattern:
-    /^{%\s*accordion\s*([^>]*?)\s*%}\s*([\S\s]*?)\s*{%\s*endaccordion\s*%}$/ms,
+  pattern: njkPairedTag("accordion", "ms", true),
   fromBlock: function (match) {
     const { extracted, remaining } = extractAttributes(match[1], [
       "accordionName",
@@ -2598,10 +2600,8 @@ export const accordion = {
     };
 
     const items = [
-      ...(match[2] || "").matchAll(
-        // Only an unquoted %} ends the opening tag; keep quoted values intact.
-        /{%\s*details\b((?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^"'])*?)%}([\s\S]*?){%\s*enddetails\s*%}/g,
-      ),
+      // Only an unquoted %} ends the opening tag; keep quoted values intact.
+      ...(match[2] || "").matchAll(njkPairedTag("details", "g")),
     ].map((m) => parseDetailsItem(m));
 
     return {
@@ -2719,7 +2719,7 @@ export const toggle = {
     },
     detailsItemAttributesField,
   ],
-  pattern: /{%\s*toggle\s*([^>]*?)\s*%}([\S\s]*?){%\s*endtoggle\s*%}/,
+  pattern: njkPairedTag("toggle"),
   onInsert: ({ selectedText }) => ({ summary: selectedText }),
   fromBlock: function (match) {
     return parseDetailsItem(match, ["accordionName"]);
@@ -2806,7 +2806,7 @@ export const embedShortcode = {
       ],
     },
   ],
-  pattern: /{% embed\s+(.*?)\s*%}/,
+  pattern: njkTag("embed"),
   fromBlock: function (match) {
     // {% embed url="https://youtu.be/…", class="…", title="…" %}
     const { extracted, remaining: attrs } = extractAttributes(match[1], [
@@ -3001,8 +3001,7 @@ export const wrapper = {
       label: "Styles & Attributes",
     }),
   ],
-  pattern:
-    /^{%\s*wrapper\s*([^>]*?)\s*%}\s*([\S\s]*?)\s*{%\s*endwrapper\s*%}$/ms,
+  pattern: njkPairedTag("wrapper", "ms", true),
   fromBlock: function (match) {
     // console.log({ match });
     const propsRaw = match[1];
@@ -3742,8 +3741,7 @@ export const sectionFlow = {
     sectionFooterField("sectionFlow"),
     sectionWrapperField,
   ],
-  pattern:
-    /^{%\s*sectionFlow\s*([^>]*?)\s*%}\s*([\S\s]*?)\s*{%\s*endsectionFlow\s*%}$/gm,
+  pattern: njkPairedTag("sectionFlow", "gm", true),
   fromBlock: function (match) {
     const sectionAttributes = match[1];
     const sectionInner = match[2];
@@ -3851,8 +3849,7 @@ export const sectionGrid = {
   // The ^ and $ anchors combined with the m (multiline) flag cause problems when there are multiple sectionGrid components - the pattern can match incorrectly across component boundaries.
   // pattern:
   //   /{%\s*sectionGrid\s*([^%]*?)\s*%}([\s\S]*?){%\s*endsectionGrid\s*%}/g,
-  pattern:
-    /^{%\s*sectionGrid\s*([^>]*?)\s*%}\s*([\S\s]*?)\s*{%\s*endsectionGrid\s*%}$/gm,
+  pattern: njkPairedTag("sectionGrid", "gm", true),
   fromBlock: function (match) {
     const sectionAttributes = match[1];
     const sectionInner = match[2];
@@ -3964,8 +3961,7 @@ export const sectionTwoColumns = {
     sectionFooterField("sectionTwoColumns"),
     sectionWrapperField,
   ],
-  pattern:
-    /^{%\s*sectionTwoColumns\s*([^>]*?)\s*%}\s*([\S\s]*?)\s*{%\s*endsectionTwoColumns\s*%}$/gm,
+  pattern: njkPairedTag("sectionTwoColumns", "gm", true),
   fromBlock: function (match) {
     const sectionAttributes = match[1];
     const sectionInner = match[2];
@@ -4061,8 +4057,7 @@ export const sectionReel = {
     sectionFooterField("sectionReel"),
     sectionWrapperField,
   ],
-  pattern:
-    /^{%\s*sectionReel\s*([^>]*?)\s*%}\s*([\S\s]*?)\s*{%\s*endsectionReel\s*%}$/gm,
+  pattern: njkPairedTag("sectionReel", "gm", true),
   fromBlock: function (match) {
     const sectionAttributes = match[1];
     const sectionInner = match[2];
@@ -4379,8 +4374,7 @@ export const sectionCollection = {
     sectionFooterField("sectionCollection"),
     sectionWrapperField,
   ],
-  pattern:
-    /^{%\s*sectionCollection\s*([^>]*?)\s*%}\s*([\S\s]*?)\s*{%\s*endsectionCollection\s*%}$/gm,
+  pattern: njkPairedTag("sectionCollection", "gm", true),
   fromBlock: function (match) {
     const sectionAttributes = match[1];
     const sectionInner = match[2];
@@ -4912,8 +4906,7 @@ export const sectionBuilder = {
     sectionFooterField("sectionBuilder"),
     sectionWrapperField,
   ],
-  pattern:
-    /^{%\s*sectionBuilder\s*([^>]*?)\s*%}\s*([\S\s]*?)\s*{%\s*endsectionBuilder\s*%}$/gm,
+  pattern: njkPairedTag("sectionBuilder", "gm", true),
   fromBlock: function (match) {
     const sectionAttributes = match[1];
     const sectionInner = match[2];
@@ -5134,8 +5127,7 @@ export const sections = {
   label: "Sections",
   icon: "open_jam",
   fields: [],
-  pattern:
-    /^{%\s*sections\s*([^>]*?)\s*%}\s*([\S\s]*?)\s*{%\s*endsections\s*%}$/gm,
+  pattern: njkPairedTag("sections", "gm", true),
   fromBlock: function (match) {
     return {};
   },

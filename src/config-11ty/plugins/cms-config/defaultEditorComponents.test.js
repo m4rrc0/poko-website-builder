@@ -374,3 +374,172 @@ test("link: {% endlink %} inside content is escaped on serialize", () => {
   });
   assert.match(out, /a \{\\% endlink %\} b\{%\s*endlink\s*%\}$/);
 });
+
+// ---------------------------------------------------------------------------
+// Nunjucks attr-boundary regressions — `%`, `>` and quoted `%}` inside attr
+// values must not break tag-boundary detection (the "[^%] dropped accordion
+// items" class of bug).
+// ---------------------------------------------------------------------------
+
+test("sections: % in item/header attrs preserves every block on re-save", () => {
+  const block = `{% sectionGrid tag="main" %}
+{% sectionHeader style="width:50%" %}
+**Title**
+{% endsectionHeader %}
+{% grid tag="ul" %}
+{% gridItem tag="li", style="width:50%" %}
+One
+{% endgridItem %}
+{% gridItem tag="li" %}
+Two
+{% endgridItem %}
+{% endgrid %}
+{% endsectionGrid %}`;
+  const m = firstMatch(block, mod.sectionGrid.pattern);
+  const data = mod.sectionGrid.fromBlock(m);
+  assert.equal(data.header.content, "**Title**");
+  assert.equal(data.items.length, 2);
+  assert.equal(data.items[0].utilities.attributes, 'style="width:50%"');
+});
+
+test("sections: % in layout tag attrs preserves the whole block", () => {
+  const block = `{% sectionGrid %}
+{% grid tag="ul", style="width:50%" %}
+{% gridItem %}
+One
+{% endgridItem %}
+{% endgrid %}
+{% endsectionGrid %}`;
+  const m = firstMatch(block, mod.sectionGrid.pattern);
+  const data = mod.sectionGrid.fromBlock(m);
+  assert.equal(data.utilities.attributes, 'style="width:50%"');
+  assert.equal(data.items.length, 1);
+  assert.equal(data.items[0].content, "One");
+});
+
+test("sectionBuilder: % in area attrs preserves all areas", () => {
+  const block = `{% sectionBuilder %}
+{% area style="width:50%" %}
+hello
+{% endarea %}
+{% area %}
+world
+{% endarea %}
+{% endsectionBuilder %}`;
+  const m = firstMatch(block, mod.sectionBuilder.pattern);
+  const data = mod.sectionBuilder.fromBlock(m);
+  assert.equal(data.areas.length, 2);
+  assert.equal(data.areas[0].utilities.attributes, 'style="width:50%"');
+});
+
+test("sectionCollection: % inside filters JSON preserves the collection", () => {
+  const block = `{% sectionCollection %}
+{% collection collection="pages", filters=[{"q":"50%"}] %}
+x
+{% endcollection %}
+{% endsectionCollection %}`;
+  const m = firstMatch(block, mod.sectionCollection.pattern);
+  const data = mod.sectionCollection.fromBlock(m);
+  assert.equal(data.collection, "pages");
+  assert.deepEqual(data.sortAndFilterOptions.filters, [{ q: "50%" }]);
+});
+
+test("sectionCollection: > inside filters JSON still matches", () => {
+  const block = `{% sectionCollection filters=[{"tag":"a>b"}] %}
+{% collection collection="pages" %}
+x
+{% endcollection %}
+{% endsectionCollection %}`;
+  const m = firstMatch(block, mod.sectionCollection.pattern);
+  assert.ok(m);
+  assert.equal(mod.sectionCollection.fromBlock(m).collection, "pages");
+});
+
+test("gallery: URL-encoded %20 in image src survives re-save", () => {
+  const block = `{% gallery %}
+{% image src="image%20name.jpg" %}
+{% image src="plain.jpg" %}
+{% endgallery %}`;
+  const m = block.match(mod.gallery.pattern);
+  const data = mod.gallery.fromBlock(m);
+  assert.deepEqual(data.images, ["image%20name.jpg", "plain.jpg"]);
+});
+
+test("toggle: > and quoted %} in summary parse and round-trip", () => {
+  const gt = `{% toggle summary="A > B" %}\nBody\n{% endtoggle %}`;
+  assert.equal(
+    mod.toggle.fromBlock(gt.match(mod.toggle.pattern)).summary,
+    "A > B",
+  );
+
+  const out = mod.toggle.toBlock({ summary: "x %} y", content: "Body" });
+  assert.equal(
+    mod.toggle.fromBlock(out.match(mod.toggle.pattern)).summary,
+    "x %} y",
+  );
+});
+
+test("wrapper: > and quoted %} in attrs parse and round-trip", () => {
+  const gt = `{% wrapper tag="div", data-x="a > b" %}\nC\n{% endwrapper %}`;
+  assert.equal(
+    mod.wrapper.fromBlock(gt.match(mod.wrapper.pattern)).wrapperOptions
+      .attributes,
+    'data-x="a > b"',
+  );
+
+  const q = `{% wrapper tag="div", data-x="a %}b" %}\nC\n{% endwrapper %}`;
+  const qd = mod.wrapper.fromBlock(q.match(mod.wrapper.pattern));
+  assert.equal(qd.wrapperOptions.attributes, 'data-x="a %}b"');
+  assert.equal(qd.content, "C");
+});
+
+test("accordion: > and %} in outer attrs parse and round-trip", () => {
+  const gt = `{% accordion data-x="a > b" %}
+{% details summary="S" %}
+A
+{% enddetails %}
+{% endaccordion %}`;
+  assert.equal(
+    mod.accordion.fromBlock(gt.match(mod.accordion.pattern)).utilities
+      .attributes,
+    'data-x="a > b"',
+  );
+
+  const q = `{% accordion data-x="v %}w" %}
+{% details summary="S" %}
+A
+{% enddetails %}
+{% endaccordion %}`;
+  const qd = mod.accordion.fromBlock(q.match(mod.accordion.pattern));
+  assert.equal(qd.utilities.attributes, 'data-x="v %}w"');
+  assert.equal(qd.items.length, 1);
+});
+
+test("link: quoted %} in url round-trips", () => {
+  const block = `{% link url="a %}b", type="external" %}x{% endlink %}`;
+  const data = mod.link.fromBlock(block.match(mod.link.pattern));
+  assert.equal(data.linkType.url, "a %}b");
+  assert.equal(data.content, "x");
+});
+
+test("image/embed/icon: quoted %} in attr values round-trips", () => {
+  const img = `{% image src="x.jpg", alt="a %} b" %}`;
+  assert.equal(
+    mod.imageShortcode.fromBlock(img.match(mod.imageShortcode.pattern))
+      .attributes.alt,
+    "a %} b",
+  );
+
+  const emb = `{% embed url="u", title="a %}b" %}`;
+  assert.equal(
+    mod.embedShortcode.fromBlock(emb.match(mod.embedShortcode.pattern))
+      .attributes.title,
+    "a %}b",
+  );
+
+  const icn = `{% icon "lib:a", data-x="v %}w" %}`;
+  assert.equal(
+    mod.icon.fromBlock(icn.match(mod.icon.pattern)).icon.utilities.attributes,
+    'data-x="v %}w"',
+  );
+});
