@@ -1,6 +1,11 @@
 import Image from "@11ty/eleventy-img";
 import { imageOptionsDefaults } from "../plugins/imageTransform.js";
+import {
+  attachEleventyConfig,
+  objectToHtml,
+} from "../shortcodes/components/image.js";
 import { recordImageStats } from "../image-manifest.js";
+import { log } from "../../utils/log/logger.js";
 import { WORKING_DIR, OUTPUT_DIR, BASE_URL } from "../../../env.config.js";
 
 const ogOptions = {
@@ -18,9 +23,15 @@ const ogOptions = {
 
 export async function ogImageSrc(input, eleventyConfig) {
   const src = `${WORKING_DIR}/${input}`;
-  const stats = await Image(src, ogOptions);
+  attachEleventyConfig(ogOptions);
+  let stats;
+  try {
+    stats = await Image(src, ogOptions);
+  } catch (e) {
+    log.error("img", "img.error", `${e?.message} (via ${input})`);
+  }
   // recordImageStats(input, stats);
-  const imgMatch = stats.png?.[0] || stats.jpeg?.[0];
+  const imgMatch = stats?.png?.[0] || stats?.jpeg?.[0];
 
   return imgMatch?.url ? `${BASE_URL}${imgMatch.url}` : null;
 }
@@ -58,9 +69,21 @@ export async function image(input, localOptsRaw = {}) {
   };
 
   const src = `${WORKING_DIR}/${input}`.replace(/\/+/g, "/");
-  const stats = await Image(src, statsOptions);
-  recordImageStats(input, stats);
-  const html = await Image(src, { ...statsOptions, returnType: "html" });
+  attachEleventyConfig(statsOptions);
+  // Input/read failures resolve undefined (logged via img.error); resize
+  // failures reject regardless of failOnError — log here so they surface.
+  const degraded = objectToHtml({ img: { src: input, alt: "" } });
+  let stats, html;
+  try {
+    stats = await Image(src, statsOptions);
+    if (stats) {
+      recordImageStats(input, stats);
+      html = await Image(src, { ...statsOptions, returnType: "html" });
+    }
+  } catch (e) {
+    log.error("img", "img.error", `${e?.message} (via ${input})`);
+  }
+  if (!stats) return { html: degraded };
 
   // console.log({
   //   input,
@@ -73,7 +96,7 @@ export async function image(input, localOptsRaw = {}) {
   //   html,
   // });
 
-  return { ...stats, html };
+  return { ...stats, html: html ?? degraded };
 }
 
 export async function imgStats(input, localOpts = {}) {

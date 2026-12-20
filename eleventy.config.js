@@ -27,7 +27,7 @@ import pluginCodeBlocksCharts from "@code-blocks/charts";
 import privateEmbed from "./src/config-11ty/plugins/private-embed/index.js";
 
 // -------- Plugins Internal
-import { imageTransformOptions } from "./src/config-11ty/plugins/imageTransform.js";
+import { imageTransformPluginOptions } from "./src/config-11ty/plugins/imageTransform.js";
 import yamlData from "./src/config-11ty/plugins/yamlData/index.js";
 import cmsConfigPlugin from "./src/config-11ty/plugins/cms-config/index.js";
 import autoCollections from "./src/config-11ty/plugins/auto-collections/index.js";
@@ -534,7 +534,7 @@ export default async function (eleventyConfig) {
       );
   });
   eleventyConfig.addPlugin(eleventyNavigationPlugin);
-  eleventyConfig.addPlugin(eleventyImageTransformPlugin, imageTransformOptions);
+  eleventyConfig.addPlugin(eleventyImageTransformPlugin, imageTransformPluginOptions);
   eleventyConfig.addPlugin(yamlData);
   await eleventyConfig.addPlugin(cmsConfigPlugin, {
     CMS_IMPORT,

@@ -256,6 +256,19 @@ export function wireLqipBundleManager(eleventyConfig) {
   eleventyConfigRef = eleventyConfig;
 }
 
+// Non-enumerable so deepmerge/attrs consumers never see it — eleventy-img
+// reads opts.eleventyConfig directly to wire its BuildLogger (img.error on
+// failure, img.done on success). Shared by every direct Image() call site.
+export const attachEleventyConfig = (options) => {
+  if (eleventyConfigRef) {
+    Object.defineProperty(options, "eleventyConfig", {
+      value: eleventyConfigRef,
+      enumerable: false,
+    });
+  }
+  return options;
+};
+
 // Serialize `Image.generateObject()`'s tree ({img:{…}} or
 // {picture:{@children:[{source:{…}},{img:{…}}]}}). eleventy-img's own
 // mapObjectToHTML escapes only `alt` — data-* values (credit HTML, tags
@@ -360,15 +373,20 @@ export async function image(args) {
   const src = srcRaw.startsWith("/")
     ? `${WORKING_DIR}/${srcRaw}`.replace(/\/+/g, "/")
     : srcRaw;
-  // Non-enumerable so deepmerge/attrs consumers never see it — eleventy-img
-  // reads opts.eleventyConfig directly to wire its BuildLogger.
-  if (eleventyConfigRef) {
-    Object.defineProperty(options, "eleventyConfig", {
-      value: eleventyConfigRef,
-      enumerable: false,
-    });
+  attachEleventyConfig(options);
+  // Input/read failures resolve undefined (logged via img.error), but
+  // resize failures reject regardless of failOnError — eleventy-img's queue
+  // catch never sees them (un-awaited return). Log + degrade to plain <img>.
+  let stats;
+  try {
+    stats = await Image(src, options);
+  } catch (e) {
+    log.error("img", "img.error", `${e?.message} (via ${srcRaw})`);
   }
-  const stats = await Image(src, options);
+  if (!stats) {
+    const img = objectToHtml({ img: { src: srcRaw, ...imgAttributes } });
+    return wrapperTag ? `<${wrapperTag}>${img}</${wrapperTag}>` : img;
+  }
   // Resolve the <img>/<picture> structure with eleventy-img's own generator
   // (lowsrc/srcset/sizes/fallback); objectToHtml serializes it below.
   const tree = Image.generateObject(stats, {}, {}, {

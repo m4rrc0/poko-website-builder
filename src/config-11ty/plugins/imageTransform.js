@@ -89,7 +89,10 @@ export const imageOptionsDefaults = {
   // 	sizes: "100vw",
   // },
 
-  failOnError: true,
+  // Direct Image() callers degrade + log img.error themselves. (Upstream
+  // quirk: failOnError only covers input/read failures — resize errors
+  // reject regardless, which is why callers also try/catch.)
+  failOnError: false,
 
   // optional, attributes assigned on <img> nodes override these values
   htmlOptions: {
@@ -119,4 +122,12 @@ export const imageTransformOptions = {
   ...imageOptionsDefaults,
   // which file extensions to process
   extensions: "html", // Default
+};
+
+// <img>-in-HTML transform — safety net only, poko content never produces raw
+// <img> for it to process. Keep failures loud: the plugin restores the tag
+// without logging when non-fatal, so non-fatal here would degrade silently.
+export const imageTransformPluginOptions = {
+  ...imageTransformOptions,
+  failOnError: true,
 };
