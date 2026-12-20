@@ -32,7 +32,7 @@ export function makeEleventyLogger(log) {
         /^(\d+) images? optimized(?: \((\d+) cached(?:, (\d+) deferred)?\))?/,
       );
       if (optimized) {
-        log.info("img", "img.done", msg, {
+        log.milestone("img", "img.done", msg, {
           total: Number(optimized[1]),
           cached: Number(optimized[2] ?? 0),
           deferred: Number(optimized[3] ?? 0),
@@ -50,7 +50,7 @@ export function makeEleventyLogger(log) {
     if (lvl === "error") return log.error("eleventy", "eleventy.error", msg);
     // The dev server URL is the one line `poko dev` users actually need.
     if (msg.startsWith("Server at "))
-      return log.info("eleventy", "serve.url", msg);
+      return log.milestone("eleventy", "serve.url", msg);
     log.debug("eleventy", "eleventy.msg", msg);
   };
 

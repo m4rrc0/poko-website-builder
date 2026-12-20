@@ -70,20 +70,21 @@ docs/specs/build-log.md        → this spec
 
 | Var                                               | Values                                             | Default  | Notes                                 |
 | ------------------------------------------------- | -------------------------------------------------- | -------- | ------------------------------------- |
-| `POKO_LOG_LEVEL`                                  | `silent` \| `error` \| `warn` \| `info` \| `debug` | `info`   | `DEBUG=true` legacy → `debug`         |
+| `POKO_LOG_LEVEL`                                  | `silent` \| `milestone` \| `error` \| `warn` \| `info` \| `debug` | `milestone` | `DEBUG=true` legacy → `debug`; `poko dev` defaults `info` — env vars honored for both |
 | `POKO_LOG_FORMAT`                                 | `pretty` \| `ndjson`                               | `pretty` | `ndjson` implies no spinner           |
 | `NO_COLOR`, `FORCE_COLOR`, `CI`, `GITHUB_ACTIONS` | —                                                  | —        | honored via chalk + TTY checks        |
 | `DEBUG=Eleventy*`                                 | debug-pkg namespaces                               | —        | untouched: Eleventy internals channel |
 
 ### Levels → what prints (pretty mode, stderr)
 
-| Level    | Output                                                                                                                      |
-| -------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `silent` | nothing (exit code still reflects failure)                                                                                  |
-| `error`  | errors only                                                                                                                 |
-| `warn`   | + warnings (deduplicated, count shown)                                                                                      |
-| `info`   | + phase start/done lines, spinner (TTY only), final summary                                                                 |
-| `debug`  | + per-file lines (virtual templates, `Processing <img>`), directory tree, redacted env snapshot, Eleventy-internal messages |
+| Level       | Output                                                                                                                      |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `silent`    | nothing (exit code still reflects failure)                                                                                  |
+| `milestone` | key result lines only: cli banner, `✓ done` build summary, `Server at`, `img.done`, warnings/errors digests                 |
+| `error`     | + errors                                                                                                                    |
+| `warn`      | + warnings (deduplicated, one line each)                                                                                    |
+| `info`      | + phase start/done lines, spinner (TTY only), advisory notices (`img.alt.default`, `favicons.source`)                       |
+| `debug`     | + per-file lines (virtual templates, `Processing <img>`), directory tree, redacted env snapshot, Eleventy-internal messages |
 
 ### Human format (pretty, `info`)
 
@@ -158,6 +159,23 @@ data-collection one.
 }
 ```
 
+### Dev-console keypress commands — **future work, out of v1 scope**
+
+Vite-style keypress commands for `poko dev` (long-running process, stdin TTY;
+~30 lines of `stdin.setRawMode` + `on('data')`, no deps):
+
+- `w` → print the warnings/errors digest on demand
+- `l` → cycle `POKO_LOG_LEVEL` (`warn → info → debug`) live via `log.configure`
+- `h` → one-line help
+
+Rejected: in-place expand/collapse or alternate-screen TUI (Ink/blessed — a
+dependency plus a whole rendering model). `poko build` stays non-interactive —
+one-shot process; a post-build prompt would hang CI.
+
+Richer culprit lists: group digest rows already carry `scope.event` + occurrences;
+a per-culprit listing becomes possible once `data` fields standardize
+(`data.src`/`data.path`), no schema change needed.
+
 ## Code Style
 
 ```js
@@ -180,7 +198,10 @@ log.event({ scope: "img", event: "images.progress", processed: n });
 `node --test`, `*.test.js` colocated. Cases:
 
 - Level filter: emit at each level, assert suppression matrix.
-- `warnOnce`: same key → one line + `occurrences` count.
+- `warnOnce`/`infoOnce`: same key → one line, process-bound dedupe (survives `finish()`).
+- `milestone` gating: prints at every non-`silent` level; `POKO_LOG_LEVEL=milestone`
+  threshold shows milestones only.
+- `log.digest`: headline + indented rows in pretty; single structured event in ndjson.
 - NDJSON mode: every emitted line `JSON.parse`s, has `v:1` + envelope fields.
 - Eleventy logger adapter: `logWithOptions({prefix:"[11ty/eleventy-img]",message:"Processing x"})` → progress event, not a printed line.
 - Secret hygiene: set `SECRET_X=hunter2`, run debug-level emit of env snapshot → `hunter2` absent.
@@ -210,7 +231,9 @@ log.event({ scope: "img", event: "images.progress", processed: n });
    transform plugin registers `eleventyConfig`, their `Processing` messages also reach
    our logger — count may therefore exceed transform-only images. Accepted.
 4. `poko dev` gets the same treatment (phase lines per rebuild, `Watching…`, server URL
-   at info) but is secondary — build is the primary target.
+   at milestone) but is secondary — build is the primary target. The CLI resolves the
+   level with a per-command fallback (`milestone` build / `info` dev), so `Server at …`
+   stays visible in dev while explicit `POKO_LOG_LEVEL`/`DEBUG` win for both.
 5. `directoryOutputPlugin` stays registered only when level ≥ `debug` — it writes raw
    `console.log`, no level control possible; a poko-native tree replaces it later.
 6. `eleventyConfig.setQuietMode(true)` stays — our injected logger, not Eleventy's
@@ -218,9 +241,10 @@ log.event({ scope: "img", event: "images.progress", processed: n });
 
 ## Success Criteria
 
-- `node scripts/cli.js build` (TTY, default): ≤ ~15 lines total + live spinner during
-  the image phase; ends with the `✓ done` summary.
-- `POKO_LOG_LEVEL=warn` → only deduplicated warnings/errors.
+- `node scripts/cli.js build` (TTY, default `milestone`): cli banner, `✓ done`,
+  `img.done` + warnings/errors digests. Nothing else.
+- `POKO_LOG_LEVEL=warn` → + deduplicated warning/error lines interleaved in-stream.
+- `POKO_LOG_LEVEL=info` → phase lines, spinner, advisory notices restored.
 - `POKO_LOG_LEVEL=debug` → virtual-template lines, `Processing <img>` lines,
   directory tree, redacted env.
 - `POKO_LOG_FORMAT=ndjson node scripts/cli.js build 2>log.ndjson` → every line parses;

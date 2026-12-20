@@ -3,7 +3,14 @@ import yoctoSpinner from "yocto-spinner";
 
 export const SCHEMA_VERSION = 1;
 
-export const LEVELS = { silent: 0, error: 1, warn: 2, info: 3, debug: 4 };
+export const LEVELS = {
+  silent: 0,
+  milestone: 1,
+  error: 2,
+  warn: 3,
+  info: 4,
+  debug: 5,
+};
 
 const LEVEL_ALIASES = { verbose: "debug", quiet: "warn" };
 
@@ -23,6 +30,7 @@ const RESERVED_KEYS = new Set([
 ]);
 
 const GLYPHS = {
+  milestone: chalk.magenta("★"),
   error: chalk.red("✗"),
   warn: chalk.yellow("!"),
   info: chalk.cyan("→"),
@@ -30,14 +38,14 @@ const GLYPHS = {
   done: chalk.green("✓"),
 };
 
-export function resolveLevel(env = process.env) {
+export function resolveLevel(env = process.env, fallback = "milestone") {
   const raw = env.POKO_LOG_LEVEL?.toLowerCase();
   if (raw && raw in LEVELS) return raw;
   if (raw && raw in LEVEL_ALIASES) return LEVEL_ALIASES[raw];
-  if (raw) return "info";
+  if (raw) return fallback;
   if (["true", "1", "yes", "on"].includes(env.DEBUG?.toLowerCase()))
     return "debug";
-  return "info";
+  return fallback;
 }
 
 export function resolveFormat(env = process.env) {
@@ -78,6 +86,7 @@ export function createLogger({
   let spinner = null;
   let spinnerScope = null;
   const progressSeen = new Set();
+  const onceSeen = new Set();
 
   const currentLevel = () => state.level ?? resolveLevel();
   const currentFormat = () => state.format ?? resolveFormat();
@@ -151,6 +160,10 @@ export function createLogger({
       return writeEvent(lvl, scope, event, msg, data);
     },
 
+    milestone(scope, event, msg, data) {
+      return log.emit("milestone", scope, event, msg, data);
+    },
+
     error(scope, event, msg, data) {
       const evt = log.emit("error", scope, event, msg, data);
       log.errors.set(`${scope}:${event}:${msg}`, { scope, event, msg, data });
@@ -167,22 +180,40 @@ export function createLogger({
     },
 
     warnOnce(key, scope, event, msg, data) {
+      // Registration is per-build (log.warnings drains on finish()) so the
+      // summary counts this warning every build it occurs in; only the
+      // printed line is deduped process-wide via onceSeen.
       const seen = log.warnings.get(key);
-      if (seen) {
-        seen.occurrences += 1;
-        return;
-      }
-      const evt = log.emit("warn", scope, event, msg, data);
-      log.warnings.set(key, { scope, event, msg, data, occurrences: 1 });
-      return evt;
+      if (seen) seen.occurrences += 1;
+      else log.warnings.set(key, { scope, event, msg, data, occurrences: 1 });
+      if (onceSeen.has(key)) return;
+      onceSeen.add(key);
+      return log.emit("warn", scope, event, msg, data);
     },
 
     info(scope, event, msg, data) {
       return log.emit("info", scope, event, msg, data);
     },
 
+    infoOnce(key, scope, event, msg, data) {
+      if (onceSeen.has(key)) return;
+      onceSeen.add(key);
+      return log.emit("info", scope, event, msg, data);
+    },
+
     debug(scope, event, msg, data) {
       return log.emit("debug", scope, event, msg, data);
+    },
+
+    // Headline + indented rows in pretty; a single structured event in ndjson
+    // (rows live in `data`, not in `msg`).
+    digest(lvl, scope, event, msg, lines = [], data, glyph) {
+      if (!gate(lvl)) return;
+      if (currentFormat() === "pretty") {
+        prettyLine(GLYPHS[glyph] ?? GLYPHS[lvl] ?? GLYPHS.info, scope, msg);
+        for (const row of lines) writer(`${" ".repeat(13)}${row}\n`);
+      }
+      return writeEvent(lvl, scope, event, msg, data);
     },
 
     event(fields) {
@@ -219,7 +250,7 @@ export function createLogger({
       }
     },
 
-    phase(scope, label) {
+    phase(scope, label, doneLevel = "info") {
       if (spinner) stopSpinner();
       const started = Date.now();
       const elapsed = () => {
@@ -241,15 +272,10 @@ export function createLogger({
 
       const finish = (event, glyph, msg, data) => {
         const text = [msg, elapsed()].filter(Boolean).join(" · ");
+        const lvl = glyph === GLYPHS.error ? "error" : doneLevel;
         if (spinner) stopSpinner();
-        writeEvent(
-          glyph === GLYPHS.error ? "error" : "info",
-          scope,
-          event,
-          text,
-          data,
-        );
-        if (currentFormat() === "pretty" && gate("info"))
+        writeEvent(lvl, scope, event, text, data);
+        if (currentFormat() === "pretty" && gate(lvl))
           prettyLine(glyph, scope, text);
       };
 
@@ -282,7 +308,7 @@ export function createLogger({
       log.errors.clear();
       if (warnings.length || errors.length) {
         writeEvent(
-          "info",
+          "milestone",
           "build",
           "log.summary",
           `${warnings.length} warnings, ${errors.length} errors`,

@@ -23,8 +23,13 @@ machine channel separate from the human channel.
 ## Decision
 
 Single facade `src/utils/log/logger.js` with `POKO_LOG_LEVEL`
-(`silent|error|warn|info|debug`, default `info`; `DEBUG=true` alias) and
-`POKO_LOG_FORMAT` (`pretty|ndjson`, default `pretty`).
+(`silent|milestone|error|warn|info|debug`, defaults `milestone` for `poko
+build` and `info` for `poko dev` — explicit `POKO_LOG_LEVEL`/`DEBUG` honored
+for both; `DEBUG=true` alias) and `POKO_LOG_FORMAT` (`pretty|ndjson`, default
+`pretty`).
+`milestone` (added 2026-12-20) sits above `error`: always-on key result lines
+(`cli.start`, `build.done`, `serve.url`, `img.done`, warnings/errors digests)
+that print at every non-`silent` level.
 
 - All diagnostics go to **stderr**; stdout stays clean.
 - `scripts/cli.js` injects an adapter (`src/utils/log/eleventy-logger.js`)

@@ -37,20 +37,25 @@ describe("resolveLevel", () => {
     assert.equal(resolveLevel({ POKO_LOG_LEVEL: "warn" }), "warn");
     assert.equal(resolveLevel({ POKO_LOG_LEVEL: "debug" }), "debug");
     assert.equal(resolveLevel({ POKO_LOG_LEVEL: "silent" }), "silent");
+    assert.equal(resolveLevel({ POKO_LOG_LEVEL: "milestone" }), "milestone");
   });
   test("aliases normalize", () => {
     assert.equal(resolveLevel({ POKO_LOG_LEVEL: "verbose" }), "debug");
     assert.equal(resolveLevel({ POKO_LOG_LEVEL: "quiet" }), "warn");
   });
-  test("unknown value falls back to info", () => {
-    assert.equal(resolveLevel({ POKO_LOG_LEVEL: "loud" }), "info");
+  test("unknown value falls back to the default", () => {
+    assert.equal(resolveLevel({ POKO_LOG_LEVEL: "loud" }), "milestone");
+    assert.equal(resolveLevel({ POKO_LOG_LEVEL: "loud" }, "info"), "info");
   });
   test("legacy DEBUG=true maps to debug", () => {
     assert.equal(resolveLevel({ DEBUG: "true" }), "debug");
-    assert.equal(resolveLevel({ DEBUG: "Eleventy*" }), "info");
+    assert.equal(resolveLevel({ DEBUG: "true" }, "info"), "debug");
+    assert.equal(resolveLevel({ DEBUG: "Eleventy*" }), "milestone");
   });
-  test("default is info", () => {
-    assert.equal(resolveLevel({}), "info");
+  test("default is milestone, fallback override respected", () => {
+    assert.equal(resolveLevel({}), "milestone");
+    assert.equal(resolveLevel({}, "info"), "info");
+    assert.equal(resolveLevel({ POKO_LOG_LEVEL: "warn" }, "info"), "warn");
   });
 });
 
@@ -67,14 +72,16 @@ describe("resolveFormat", () => {
 describe("level gating (pretty)", () => {
   const cases = [
     ["silent", 0],
-    ["error", 1],
-    ["warn", 2],
-    ["info", 3],
-    ["debug", 4],
+    ["milestone", 1],
+    ["error", 2],
+    ["warn", 3],
+    ["info", 4],
+    ["debug", 5],
   ];
   for (const [level, count] of cases) {
-    test(`level ${level} prints ${count} of 4 messages`, () => {
+    test(`level ${level} prints ${count} of 5 messages`, () => {
       const { log, lines } = make({ level });
+      log.milestone("s", "m1", "big deal");
       log.error("s", "e1", "boom");
       log.warn("s", "w1", "careful");
       log.info("s", "i1", "fyi");
@@ -85,7 +92,7 @@ describe("level gating (pretty)", () => {
 });
 
 describe("warnOnce", () => {
-  test("same key prints once, counts occurrences", () => {
+  test("same key prints once, counts occurrences per build", () => {
     const { log, lines } = make();
     log.warnOnce("k1", "env", "config.missing", "No user config");
     log.warnOnce("k1", "env", "config.missing", "No user config");
@@ -98,6 +105,42 @@ describe("warnOnce", () => {
     log.warnOnce("a", "s", "e", "one");
     log.warnOnce("b", "s", "e", "two");
     assert.equal(lines.length, 2);
+  });
+  test("print dedupe survives finish() but registration is per-build", () => {
+    const { log, lines } = make();
+    log.warnOnce("k1", "env", "config.missing", "No user config");
+    log.finish();
+    log.warnOnce("k1", "env", "config.missing", "No user config");
+    assert.equal(lines.length, 1);
+    assert.equal(log.warnings.size, 1);
+    assert.equal(log.warnings.get("k1").occurrences, 1);
+  });
+});
+
+describe("infoOnce", () => {
+  test("same key prints once", () => {
+    const { log, lines } = make();
+    log.infoOnce("k1", "img", "img.alt.default", "no alt");
+    log.infoOnce("k1", "img", "img.alt.default", "no alt");
+    log.infoOnce("k2", "img", "img.alt.default", "no alt 2");
+    assert.equal(lines.length, 2);
+  });
+  test("does not register in the warnings summary", () => {
+    const { log } = make();
+    log.infoOnce("k1", "img", "img.alt.default", "no alt");
+    assert.equal(log.warnings.size, 0);
+  });
+  test("gated out at warn level", () => {
+    const { log, lines } = make({ level: "warn" });
+    log.infoOnce("k1", "img", "img.alt.default", "no alt");
+    assert.equal(lines.length, 0);
+  });
+  test("dedupe survives finish() — process-bound, not per-build", () => {
+    const { log, lines } = make();
+    log.infoOnce("k1", "img", "img.alt.default", "no alt");
+    log.finish();
+    log.infoOnce("k1", "img", "img.alt.default", "no alt");
+    assert.equal(lines.length, 1);
   });
 });
 
@@ -152,6 +195,55 @@ describe("phases", () => {
     ph.fail(new Error("nope"));
     assert.match(lines.at(-1), /nope|build/);
     assert.equal(log.errors.size, 1);
+  });
+  test("phase fail still prints at warn level", () => {
+    const { log, lines } = make({ level: "warn" });
+    const ph = log.phase("build", "Building");
+    ph.fail(new Error("nope"));
+    assert.match(lines.at(-1), /nope/);
+  });
+  test("phase done level override prints at milestone", () => {
+    const { log, lines } = make({ level: "warn" });
+    const ph = log.phase("build", "Building", "milestone");
+    ph.done("23 written");
+    assert.equal(lines.length, 1);
+    assert.match(lines[0], /23 written/);
+  });
+});
+
+describe("digest", () => {
+  test("prints headline + indented rows", () => {
+    const { log, lines } = make({ level: "warn" });
+    log.digest("milestone", "build", "warnings.summary", "2 warnings", [
+      "env.config.missing ×1 — No user config",
+      "favicons.source ×2 — skipped icon",
+    ]);
+    assert.equal(lines.length, 3);
+    assert.match(lines[0], /2 warnings/);
+    assert.match(lines[1], /env\.config\.missing ×1/);
+  });
+  test("gated out at silent", () => {
+    const { log, lines } = make({ level: "silent" });
+    log.digest("milestone", "b", "e", "headline", ["row"]);
+    assert.equal(lines.length, 0);
+  });
+  test("ndjson emits only the headline event", () => {
+    const { log, lines } = make({ format: "ndjson" });
+    log.digest("milestone", "b", "warnings.summary", "1 warning", ["row"], {
+      warnings: [{ event: "x", occurrences: 1 }],
+    });
+    assert.equal(lines.length, 1);
+    const evt = JSON.parse(lines[0]);
+    assert.equal(evt.level, "milestone");
+    assert.equal(evt.warnings.length, 1);
+  });
+  test("glyph override swaps the headline mark", () => {
+    const { log, lines } = make({ level: "warn" });
+    log.digest("milestone", "b", "e", "headline", [], {}, "error");
+    assert.match(lines[0], /✗/);
+    const { log: log2, lines: lines2 } = make({ level: "warn" });
+    log2.digest("milestone", "b", "e", "headline", [], {}, "warn");
+    assert.match(lines2[0], /!/);
   });
 });
 

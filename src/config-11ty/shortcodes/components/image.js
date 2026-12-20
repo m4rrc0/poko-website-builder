@@ -327,9 +327,10 @@ export async function image(args) {
   } = prepareImageArgs(args);
 
   // prepareImageArgs defaults a missing alt to "" (decorative) — surface it
-  // once per src so forgotten alts stay findable without breaking the build.
+  // once per src so forgotten alts stay findable at POKO_LOG_LEVEL=info
+  // without breaking the build.
   if (args?.alt === undefined && args?.imgAttributes?.alt === undefined) {
-    log.warnOnce(
+    log.infoOnce(
       `img:alt:${srcRaw}`,
       "img",
       "img.alt.default",

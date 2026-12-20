@@ -4,7 +4,8 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { initPokoEnv } from "../src/env/init.js";
 import { packagePath, toPosix } from "../src/utils/paths.js";
-import { log } from "../src/utils/log/logger.js";
+import { log, resolveLevel } from "../src/utils/log/logger.js";
+import chalk from "chalk";
 import { makeEleventyLogger } from "../src/utils/log/eleventy-logger.js";
 
 const CONFIG_CANDIDATES = [
@@ -54,6 +55,42 @@ function resolveConfigPath(cwd, explicitPath) {
   return found || packagePath("eleventy.config.js");
 }
 
+// Renders the warnings/errors maps drained by log.finish() as milestone
+// digests — post-build in `poko build`, per-rebuild in `poko dev`.
+const KIND_STYLE = {
+  warning: { glyph: "warn", paint: chalk.bold.yellow, detail: "warn" },
+  error: { glyph: "error", paint: chalk.bold.red, detail: "error" },
+};
+
+function reportIssues({ warnings, errors }) {
+  const summarize = (entries, kind) => {
+    if (!entries.length) return;
+    const { glyph, paint, detail } = KIND_STYLE[kind];
+    const label = `${entries.length} ${kind}${entries.length === 1 ? "" : "s"}`;
+    log.digest(
+      "milestone",
+      "build",
+      `${kind}s.summary`,
+      paint(`${label} (POKO_LOG_LEVEL=${detail} for detail)`),
+      entries.map(
+        ({ scope, event, msg, occurrences }) =>
+          `${scope}.${event} ×${occurrences ?? 1} — ${msg}`,
+      ),
+      {
+        [`${kind}s`]: entries.map(({ scope, event, msg, occurrences }) => ({
+          scope,
+          event,
+          msg,
+          occurrences,
+        })),
+      },
+      glyph,
+    );
+  };
+  summarize(warnings, "warning");
+  summarize(errors, "error");
+}
+
 export async function run(argv) {
   // deploy-cloudflare runs inside a consumer site's CI without a site config
   // — dispatch before parseArgs/initPokoEnv so it stays env-independent.
@@ -75,10 +112,15 @@ export async function run(argv) {
   const cwd = process.cwd();
   const serve = command === "dev";
   if (serve) process.env.ELEVENTY_RUN_MODE ||= "serve";
-  log.configure({ mode: command });
+  // Defaults differ per command — `poko build` is milestone-quiet, `poko dev`
+  // is informative. Explicit POKO_LOG_LEVEL/DEBUG win via resolveLevel.
+  log.configure({
+    mode: command,
+    level: resolveLevel(process.env, serve ? "info" : "milestone"),
+  });
 
   const env = await initPokoEnv({ cwd });
-  log.info(
+  log.milestone(
     "cli",
     "cli.start",
     `${command} · ${env.BUILD_LEVEL} · base ${env.BASE_URL}`,
@@ -113,7 +155,7 @@ export async function run(argv) {
     elev.writer.logger = eleventyLogger;
 
     if (!serve) {
-      const phase = log.phase("build", "building…");
+      const phase = log.phase("build", "building…", "milestone");
       const started = Date.now();
       await elev.write();
       const meta = elev.writer.getMetadata();
@@ -127,31 +169,18 @@ export async function run(argv) {
           durationMs: Date.now() - started,
         },
       );
-      const { warnings } = log.finish();
-      if (warnings.length) {
-        log.info(
-          "build",
-          "warnings.summary",
-          `${warnings.length} warning${warnings.length === 1 ? "" : "s"} (POKO_LOG_LEVEL=debug for detail)`,
-          {
-            warnings: warnings.map(({ scope, event, msg, occurrences }) => ({
-              scope,
-              event,
-              msg,
-              occurrences,
-            })),
-          },
-        );
-      }
+      reportIssues(log.finish());
       return;
     }
 
     // Dev-mode only: routes eleventy-dev-server messages (Server at, file
     // changed) through the facade as well.
     elev.eleventyServe.logger = eleventyLogger;
-    // Per-rebuild summary + drain so warning counts stay per-build and the
+    // Per-rebuild digest + drain so warning counts stay per-build and the
     // maps don't accumulate across a dev session.
-    elev.eleventyConfig?.on?.("eleventy.after", () => log.finish());
+    elev.eleventyConfig?.on?.("eleventy.after", () =>
+      reportIssues(log.finish()),
+    );
 
     await elev.watch();
     elev.serve(Number(options.port) || 8080);

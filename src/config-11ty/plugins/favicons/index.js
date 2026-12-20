@@ -338,7 +338,7 @@ export default function faviconsPlugin(eleventyConfig, pluginOptions = {}) {
               }
               const src = await pickSource(scope, sourceKey, spec.size);
               if (!src) {
-                log.warnOnce(
+                log.infoOnce(
                   `favicons:src:${spec.file}`,
                   "favicons",
                   "favicons.source",

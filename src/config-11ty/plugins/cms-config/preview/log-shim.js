@@ -5,6 +5,8 @@
 
 const warn = (scope, _event, msg) => console.warn(`[${scope}] ${msg}`);
 const noop = () => {};
+// Process-bound dedupe, matching the node facade's onceSeen.
+const onceSeen = new Set();
 
 export const log = {
   level: "warn",
@@ -13,10 +15,18 @@ export const log = {
   runId: "preview",
   warnings: new Map(),
   errors: new Map(),
+  milestone: (scope, _event, msg) => console.info(`[${scope}] ${msg}`),
+  digest: (_lvl, scope, _event, msg, lines = []) =>
+    console.info(`[${scope}] ${msg}`, ...lines),
   debug: noop,
   info: noop,
+  infoOnce: noop,
   warn,
-  warnOnce: (_key, scope, _event, msg) => warn(scope, _event, msg),
+  warnOnce: (key, scope, _event, msg) => {
+    if (onceSeen.has(key)) return;
+    onceSeen.add(key);
+    warn(scope, _event, msg);
+  },
   error: (scope, _event, msg) => console.error(`[${scope}] ${msg}`),
   emit: noop,
   event: noop,
@@ -31,5 +41,12 @@ export const log = {
 export const createLogger = () => log;
 export const resolveLevel = () => "warn";
 export const resolveFormat = () => "pretty";
-export const LEVELS = { silent: 0, error: 1, warn: 2, info: 3, debug: 4 };
+export const LEVELS = {
+  silent: 0,
+  milestone: 1,
+  error: 2,
+  warn: 3,
+  info: 4,
+  debug: 5,
+};
 export const SCHEMA_VERSION = 1;
